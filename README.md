@@ -133,16 +133,26 @@ npm test
 
 ## 组件（同级目录）
 
-本仓库是 hub。其余配套组件与本仓库**同级**（同一个父目录），按相对路径定位。拿到本仓库即可按下表找到全部组件：
+本仓库是 hub。其余配套组件与本仓库**同级**（同一个父目录），按相对路径定位。仓库名与本地目录名不一致时以目录名为准。
 
-| 组件 | 位置 | 作用 |
-|---|---|---|
-| SimpleMcpServer | 本仓库 | hub：MCP 网关、Bridge 转发、adapter 宿主、`/rpc`、`/health`、`/ab` |
-| SimpleMCPBridge | `../SimpleMCPBridge` | Unity Bridge（UPM 包），WebSocket 注册工具到 hub |
-| SimpleMCPBridge_Godot | `../SimpleMCPBridge_Godot` | Godot Bridge（addons 插件），WebSocket 注册工具到 hub |
-| SimpleAIBrain | `../SimpleAIBrain` | 记忆系统（ai-brain 插件），提供 `memory.*` 工具；凭据为 `.brain.json` |
-| unreal5 | 本仓库 `unreal5/` | Unreal C++ 插件源码（MCPUnrealBridge）+ Python 回退 + 构建/同步脚本 |
-| Blender MCP | 外部依赖 | `blender-mcp` 进程 + Blender Add-on，非本仓库组件 |
+| 组件 | 位置 | 来源（远程仓库） | 作用 |
+|---|---|---|---|
+| SimpleMcpServer | 本仓库 | https://github.com/redcool/SimpleMCPServer | hub：MCP 网关、Bridge 转发、adapter 宿主、`/rpc`、`/health`、`/ab` |
+| SimpleMCPBridge | `../SimpleMCPBridge` | https://github.com/redcool/SimpleMCPBridge_Unity | Unity Bridge（UPM 包），WebSocket 注册工具到 hub |
+| SimpleMCPBridge_Godot | `../SimpleMCPBridge_Godot` | https://github.com/redcool/SimpleMCPBridge_Godot.git | Godot Bridge（addons 插件），WebSocket 注册工具到 hub |
+| SimpleAIBrain | `../SimpleAIBrain` | https://github.com/redcool/SimpleAIBrain.git | 记忆系统（ai-brain 插件），提供 `memory.*` 工具；凭据为 `.brain.json` |
+| unreal5 | 本仓库 `unreal5/` | 随本仓库分发，无独立远程 | Unreal C++ 插件源码（MCPUnrealBridge）+ Python 回退 + 构建/同步脚本 |
+| Blender MCP | 外部依赖 | 上游 `blender-mcp`（uvx 安装） | `blender-mcp` 进程 + Blender Add-on，非本仓库组件 |
+
+首次获取组件（在 SimpleMcpServer 的**父目录**执行；Unity 桥要落在 `SimpleMCPBridge` 目录名）：
+
+```powershell
+git clone https://github.com/redcool/SimpleMCPBridge_Unity SimpleMCPBridge
+git clone https://github.com/redcool/SimpleMCPBridge_Godot.git
+git clone https://github.com/redcool/SimpleAIBrain.git
+```
+
+凭据不入库：`.brain.json` 在各工作区用 `enroll` 生成；`config.json` 由 `config.json.template` 复制后填本机值。
 
 接入步骤见 [后端接入](docs/integrations.md)；Bridge 安装见 [项目与 Bridge 安装](docs/projects-bridge-guide.md)；各组件之间只用相对路径引用，不写死本机绝对路径。
 

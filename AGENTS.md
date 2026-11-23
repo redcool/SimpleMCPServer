@@ -2,7 +2,7 @@
 
 > 开始任务前阅读本文件。凡涉及功能、协议、工具、配置、测试或运行方式的变更，完成后必须更新本文件，并修改“最后更新”。
 >
-> 最后更新：2026-10-22（文档改为相对路径：组件与 hub 同级（`../SimpleMCPBridge`、`../SimpleMCPBridge_Godot`、`../SimpleAIBrain`、本仓库 `unreal5/`）；AGENTS/README 组件清单补齐；适配 `docsRules/` 纪律目录重组并修复 6 处断链、登记两份纪律文档；记忆系统接入：身份 s1/local/simplemcpserver，`.brain.json` 已 gitignore；此前 2026-10-15 llm 渠道回退链）
+> 最后更新：2026-10-22（组件表补"远程仓库"列与首次获取 clone 命令（Unity 仓名 `SimpleMCPBridge_Unity` → 本地目录 `SimpleMCPBridge`）；明确仅 3 个独立组件需克隆，`unreal5/` 随本仓库、Blender 为外部依赖；此前相对路径化/组件清单补齐/docsRules 断链修复/记忆系统接入）
 
 ## 项目定位
 
@@ -14,20 +14,29 @@ Node.js + TypeScript MCP Server：向 AI Agent 提供 MCP 工具；通过 WebSoc
 
 ## 组件与路径约定
 
-所有配套组件与本仓库**同级**（同一个父目录）。文档只用相对路径，不写死本机绝对路径。
+所有配套组件与本仓库**同级**（同一个父目录）。文档只用相对路径，不写死本机绝对路径。仓库名与本地目录名不一致时，以目录名为准。
 
-| 组件 | 相对位置 | 作用 |
-|---|---|---|
-| SimpleMcpServer（本仓库） | `.` | hub：HTTP/WebSocket/MCP/RPC，端口 45678 |
-| SimpleMCPBridge | `../SimpleMCPBridge` | Unity Bridge，UPM 包，WebSocket 注册工具 |
-| SimpleMCPBridge_Godot | `../SimpleMCPBridge_Godot` | Godot Bridge，addons 插件，WebSocket 注册工具 |
-| SimpleAIBrain | `../SimpleAIBrain` | 记忆系统（ai-brain 插件），提供 `memory.*`；凭据 `.brain.json` |
-| unreal5 | 本仓库 `unreal5/` | Unreal C++ 插件源码（MCPUnrealBridge）+ Python + 同步脚本 |
-| Blender MCP | 外部依赖 | `blender-mcp` 进程 + Blender Add-on，非本仓库组件 |
+| 组件 | 相对位置 | 远程仓库 | 作用 |
+|---|---|---|---|
+| SimpleMcpServer（本仓库） | `.` | https://github.com/redcool/SimpleMCPServer | hub：HTTP/WebSocket/MCP/RPC，端口 45678 |
+| SimpleMCPBridge | `../SimpleMCPBridge` | https://github.com/redcool/SimpleMCPBridge_Unity | Unity Bridge，UPM 包，WebSocket 注册工具 |
+| SimpleMCPBridge_Godot | `../SimpleMCPBridge_Godot` | https://github.com/redcool/SimpleMCPBridge_Godot.git | Godot Bridge，addons 插件，WebSocket 注册工具 |
+| SimpleAIBrain | `../SimpleAIBrain` | https://github.com/redcool/SimpleAIBrain.git | 记忆系统（ai-brain 插件），提供 `memory.*`；凭据 `.brain.json` |
+| unreal5 | 本仓库 `unreal5/` | 随本仓库分发，无独立远程 | Unreal C++ 插件源码（MCPUnrealBridge）+ Python + 同步脚本 |
+| Blender MCP | 外部依赖 | 上游 `blender-mcp`（uvx 安装） | `blender-mcp` 进程 + Blender Add-on，非本仓库组件 |
+
+首次获取（在 SimpleMcpServer 的**父目录**执行；Unity 桥必须落在 `SimpleMCPBridge` 目录名）：
+
+```powershell
+git clone https://github.com/redcool/SimpleMCPBridge_Unity SimpleMCPBridge
+git clone https://github.com/redcool/SimpleMCPBridge_Godot.git
+git clone https://github.com/redcool/SimpleAIBrain.git
+```
 
 - 版本实测：Blender 5.2 LTS；Unity 2022.3.62f2；Godot 4.7 stable mono；blender-mcp@1.9.1。
 - 端口：Server 45678；Blender Add-on 默认 9876，第二实例通常 9877。
 - 引擎安装目录、游戏工程目录属本机环境，不写默认值；需要时向用户确认。
+- 凭据不入库：`.brain.json` 需在各工作区自行 `enroll` 生成；`config.json` 由 `config.json.template` 复制后填本机值。
 
 ## 构建、测试、入口
 
