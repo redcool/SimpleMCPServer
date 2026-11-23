@@ -31,7 +31,7 @@ Unity/Godot Bridge --WebSocket----------------^
 | `src/pluginHost.ts` | ai-brain 插件宿主：动态加载 `../SimpleAIBrain/dist/index.js`，注册 `memory.*`、`/brain/*` 路由与工具事件；加载失败优雅降级 |
 | `src/unreal/` | Unreal 适配器工具契约（health/capability/asset/pipeline/fracture/model）与统一 Python dispatcher 路由 |
 | `unreal5/` | Unreal 侧源码：`MCPUnrealBridge` C++ 插件、Python fallback、构建/同步脚本；UE 工程引用此目录 |
-| `../SimpleMCPBridge` | Unity Bridge 组件（同级目录，UPM 包，非本仓库代码） |
+| `../SimpleMCPBridge_Unity` | Unity Bridge 组件（同级目录，UPM 包，非本仓库代码） |
 | `../SimpleMCPBridge_Godot` | Godot Bridge 组件（同级目录，addons 插件，非本仓库代码） |
 | `../SimpleAIBrain` | 记忆系统组件（同级目录，ai-brain 插件，非本仓库代码） |
 | `tests/` | Node test 回归、源码静态检查和需外部服务的 E2E 脚本 |

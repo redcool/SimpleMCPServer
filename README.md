@@ -6,7 +6,7 @@ Node.js + TypeScript 实现的 MCP 工具网关：向 AI 客户端提供统一�
 
 当前支持控制的引擎/工具：
 
-- **Unity**（Bridge `SimpleMCPBridge`，WebSocket 接入）
+- **Unity**（Bridge `SimpleMCPBridge_Unity`，WebSocket 接入）
 - **Godot**（Bridge `SimpleMCPBridge_Godot`，WebSocket 接入）
 - **Blender**（`blender-mcp` 外部适配器 + 内置模板工具，stdio 接入）
 - **Unreal**（Unreal MCP Toolkit 外部适配器 + 本仓库 `unreal5/` 的 `MCPUnrealBridge` C++ 插件源码，Streamable HTTP 接入）
@@ -133,21 +133,21 @@ npm test
 
 ## 组件（同级目录）
 
-本仓库是 hub。其余配套组件与本仓库**同级**（同一个父目录），按相对路径定位。仓库名与本地目录名不一致时以目录名为准。
+本仓库是 hub。其余配套组件与本仓库**同级**（同一个父目录），按相对路径定位。本地目录名与远程仓库名一致。
 
 | 组件 | 位置 | 来源（远程仓库） | 作用 |
 |---|---|---|---|
 | SimpleMcpServer | 本仓库 | https://github.com/redcool/SimpleMCPServer | hub：MCP 网关、Bridge 转发、adapter 宿主、`/rpc`、`/health`、`/ab` |
-| SimpleMCPBridge | `../SimpleMCPBridge` | https://github.com/redcool/SimpleMCPBridge_Unity | Unity Bridge（UPM 包），WebSocket 注册工具到 hub |
+| SimpleMCPBridge_Unity | `../SimpleMCPBridge_Unity` | https://github.com/redcool/SimpleMCPBridge_Unity | Unity Bridge（UPM 包），WebSocket 注册工具到 hub |
 | SimpleMCPBridge_Godot | `../SimpleMCPBridge_Godot` | https://github.com/redcool/SimpleMCPBridge_Godot.git | Godot Bridge（addons 插件），WebSocket 注册工具到 hub |
 | SimpleAIBrain | `../SimpleAIBrain` | https://github.com/redcool/SimpleAIBrain.git | 记忆系统（ai-brain 插件），提供 `memory.*` 工具；凭据为 `.brain.json` |
 | unreal5 | 本仓库 `unreal5/` | 随本仓库分发，无独立远程 | Unreal C++ 插件源码（MCPUnrealBridge）+ Python 回退 + 构建/同步脚本 |
 | Blender MCP | 外部依赖 | 上游 `blender-mcp`（uvx 安装） | `blender-mcp` 进程 + Blender Add-on，非本仓库组件 |
 
-首次获取组件（在 SimpleMcpServer 的**父目录**执行；Unity 桥要落在 `SimpleMCPBridge` 目录名）：
+首次获取组件（在 SimpleMcpServer 的**父目录**执行；目录名与仓库名一致）：
 
 ```powershell
-git clone https://github.com/redcool/SimpleMCPBridge_Unity SimpleMCPBridge
+git clone https://github.com/redcool/SimpleMCPBridge_Unity
 git clone https://github.com/redcool/SimpleMCPBridge_Godot.git
 git clone https://github.com/redcool/SimpleAIBrain.git
 ```
@@ -159,7 +159,7 @@ git clone https://github.com/redcool/SimpleAIBrain.git
 ## 相关仓库（远程记录）
 
 - [SimpleMcpServer](https://github.com/redcool/SimpleMCPServer)
-- [SimpleMCPBridge_Unity](https://github.com/redcool/SimpleMCPBridge_Unity)（本地目录名 `SimpleMCPBridge`，WebSocket）
+- [SimpleMCPBridge_Unity](https://github.com/redcool/SimpleMCPBridge_Unity)（本地目录名 `SimpleMCPBridge_Unity`，WebSocket）
 - [Photocraft](https://github.com/storytold/photocraft/releases)：开源 clean-room 的 Python 像素编辑工具（可打开/编辑/保存 PSD 分层文档），Agent-ready。**仅记录参考：官方仍在持续开发中，本仓库暂不直接集成或扩展。**
 
 当前文档按 2026-10-22 工作树核对；历史说明保留在 [整理前 README](docs/archive/README-before-reorganization.md)，不作为现行操作依据。

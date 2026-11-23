@@ -43,15 +43,15 @@
 
 ### unity —— 类型 `unity`
 
-- **Bridge 是什么**：`SimpleMCPBridge`（UPM 包结构：package.json + Runtime/ + Editor/ + asmdef）。
+- **Bridge 是什么**：`SimpleMCPBridge_Unity`（UPM 包结构：package.json + Runtime/ + Editor/ + asmdef）。
   最常见的接入方式是工程 `Packages/manifest.json` 里加本地包引用：
   ```json
-  "com.simplemcpbridge": "file:../../SimpleMCPBridge"
+  "com.simplemcpbridge": "file:../../SimpleMCPBridge_Unity"
   ```
 - **检查是否已装**：读工程 `Packages/manifest.json`，看是否有指向桥仓库的引用；
   或工程内已存在桥代码/asmdef。
 - **安装（缺桥时）**：
-  1. 确认桥仓库在磁盘可达（默认预期 `H:/ai_works/SimpleMCPBridge`，可在对话中向用户确认）；
+  1. 确认桥仓库在磁盘可达（默认预期 `H:/ai_works/SimpleMCPBridge_Unity`，可在对话中向用户确认）；
   2. 编辑工程 `Packages/manifest.json` 的 `dependencies`，加
      `"com.simplemcpbridge": "file:<桥仓库绝对路径>"`（路径反斜杠转成 `/`）；
   3. 告知用户：用 Unity 打开工程后桥会编译并自动重连服务器（3s 间隔），

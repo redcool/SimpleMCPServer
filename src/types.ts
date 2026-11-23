@@ -1,5 +1,5 @@
 /**
- * Shared types for Unity SimpleMCPBridge communication.
+ * Shared types for Unity SimpleMCPBridge_Unity communication.
  */
 
 /** Reference to a Unity GameObject returned from the bridge. */
