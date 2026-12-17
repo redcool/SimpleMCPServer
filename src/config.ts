@@ -82,6 +82,8 @@ export interface AppConfig {
   authToken: string;
   /** Optional allowlist for exposed tool names (empty means all safe registered tools). */
   allowedTools: string[];
+  /** Named tool subsets (pattern arrays like allowedTools). Select per request with ?profile= or x-mcp-profile. */
+  toolProfiles: Record<string, string[]>;
   /** Resource limits for untrusted requests. */
   limits: { maxBodyBytes: number; maxUploadBytes: number; maxPromptChars: number; maxContextBytes: number; maxAiConcurrent: number; maxToolArgsBytes: number; maxToolResultChars?: number };
   llm: LLMConfig;
@@ -120,6 +122,21 @@ export function isToolAllowedByPolicy(toolName: string, allowedTools: string[]):
   return false;
 }
 
+function sanitizeToolProfiles(raw: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const name = key.trim();
+    if (!name || name.length > 64 || !Array.isArray(value)) continue;
+    const patterns = value
+      .filter((x): x is string => typeof x === 'string')
+      .map((x) => x.trim())
+      .filter((x) => x.length > 0 && x.length <= 200);
+    if (patterns.length > 0) out[name] = patterns;
+  }
+  return out;
+}
+
 export function loadAppConfig(): AppConfig {
   const defaults: AppConfig = {
     ip: '127.0.0.1',
@@ -130,6 +147,7 @@ export function loadAppConfig(): AppConfig {
     allowedIps: [...DEFAULT_ALLOWED_IPS],
     authToken: '',
     allowedTools: [],
+    toolProfiles: {},
     limits: { maxBodyBytes: 1024 * 1024, maxUploadBytes: 512 * 1024 * 1024, maxPromptChars: 32_000, maxContextBytes: 256 * 1024, maxAiConcurrent: 4, maxToolArgsBytes: 256 * 1024, maxToolResultChars: 0 },
     llm: {
       enabled: false,
@@ -178,6 +196,7 @@ export function loadAppConfig(): AppConfig {
             .map((x) => x.trim())
             .filter((x) => x.length > 0 && x.length <= 200)
         : [],
+      toolProfiles: sanitizeToolProfiles(raw.toolProfiles),
       authToken: typeof raw.authToken === 'string' ? raw.authToken : '',
       webSearch: {
         ...defaults.webSearch,

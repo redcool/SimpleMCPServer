@@ -137,8 +137,19 @@ async function dispatchToolCore(
   toolName: string,
   args: Record<string, unknown>,
   identity: unknown,
+  profileName?: string,
 ): Promise<ToolDispatchResult> {
   const cfg = getCachedConfig();
+
+  if (profileName) {
+    const profiles = cfg.toolProfiles ?? {};
+    if (!Object.prototype.hasOwnProperty.call(profiles, profileName)) {
+      throw new Error(`Unknown tool profile: ${profileName}`);
+    }
+    if (!isToolAllowedByPolicy(toolName, profiles[profileName])) {
+      throw new Error(`Tool is not allowed by tool profile '${profileName}': ${toolName}`);
+    }
+  }
 
   if (!isToolAllowed(toolName)) {
     throw new Error(`Tool is not allowed (allowedTools): ${toolName}`);
@@ -154,6 +165,7 @@ async function dispatchToolCore(
       uptimeSeconds: Math.round(process.uptime()),
       evalEnabled: cfg.evalEnabled,
       allowedTools: cfg.allowedTools,
+      toolProfiles: Object.keys(cfg.toolProfiles ?? {}),
       toolCount: getMergedTools().length,
       bridgeCount: bridges.size,
       bridges: [...bridges.entries()].map(([id, info]) => ({
@@ -257,7 +269,8 @@ export async function dispatchTool(
   toolName: string,
   args: Record<string, unknown>,
   identity: unknown,
+  profileName?: string,
 ): Promise<ToolDispatchResult> {
-  const out = await dispatchToolCore(toolName, args, identity);
+  const out = await dispatchToolCore(toolName, args, identity, profileName);
   return applyResultBudget(toolName, out);
 }

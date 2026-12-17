@@ -42,6 +42,15 @@ import { SERVER_NAME, getServerVersion } from './version.js';
 let activeAIRequests = 0;
 function rejectHttp(res: http.ServerResponse, status: number, message: string): void { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ error: message })); }
 
+/** Optional tool profile selection: ?profile=name or x-mcp-profile header. */
+function getRequestedProfile(req: http.IncomingMessage, url: URL): string | undefined {
+  const h = req.headers['x-mcp-profile'];
+  const raw = (typeof h === 'string' ? h : Array.isArray(h) ? h[0] : undefined) ?? url.searchParams.get('profile') ?? undefined;
+  if (!raw) return undefined;
+  const name = raw.trim();
+  return name.length > 0 && name.length <= 64 ? name : undefined;
+}
+
 // ── WebSocket liveness tracking (half-open connection reaping) ──
 type AliveWebSocket = WebSocket & { isAlive?: boolean; clientIp?: string };
 
@@ -66,15 +75,16 @@ export async function main(): Promise<void> {
   // ── MCP Server factory: one instance per connected transport ──
   // The MCP SDK allows ONE transport per Protocol instance, so each session
   // (SSE or Streamable HTTP) gets its own Server; shared state stays module-level.
-  function createMcpServer(): Server {
+  function createMcpServer(profileName?: string): Server {
     const server = new Server(
       { name: SERVER_NAME, version: getServerVersion() },
       { capabilities: { tools: {}, resources: {} } },
     );
 
   // ── Tool listing: merge all bridges' tools (dedup by name, last-wins) ──
+  // Optional named profile (?profile= or x-mcp-profile) slims the exposed tool set.
   server.setRequestHandler(ListToolsRequestSchema, async () => {
-    return { tools: getMergedTools() };
+    return { tools: getMergedTools(profileName) };
   });
 
   // ── Resources: expose core workflow docs to agents ──
@@ -93,7 +103,7 @@ export async function main(): Promise<void> {
     const popped = popBrainToken(rawArgs);
     const identity = resolveBrainIdentity(popped.token);
     try {
-      const out = await withBrainEvent(toolName, popped.args, identity, 'mcp', () => dispatchTool(toolName, popped.args, identity));
+      const out = await withBrainEvent(toolName, popped.args, identity, 'mcp', () => dispatchTool(toolName, popped.args, identity, profileName));
       const structured = out.isError ? undefined : toStructuredContent(out.text);
       return {
         content: [{ type: 'text' as const, text: out.text }],
@@ -498,7 +508,7 @@ export async function main(): Promise<void> {
         return;
       }
       const transport = new SSEServerTransport('/mcp', res);
-      const srv = createMcpServer();
+      const srv = createMcpServer(getRequestedProfile(req, url));
       sessions.set(transport.sessionId, { transport, server: srv });
       log(`[Server] SSE session started: ${transport.sessionId}`);
 
@@ -562,7 +572,7 @@ export async function main(): Promise<void> {
                 if (t && srv) streamSessions.set(sid, { transport: t, server: srv });
               },
             });
-            srv = createMcpServer();
+            srv = createMcpServer(getRequestedProfile(req, url));
             log('[Server] Streamable transport created (session id pending)');
             t.onclose = () => {
               const sid = t!.sessionId;
@@ -655,7 +665,7 @@ export async function main(): Promise<void> {
         clearTimeout(rpcTimeout);
         try {
           const msg = body ? JSON.parse(body) : undefined;
-          const response = await handleDirectRPC(msg);
+          const response = await handleDirectRPC(msg, getRequestedProfile(req, url));
           if (response === null && !msg?.id) {
             if (!res.headersSent) { res.writeHead(202); res.end(); }
             return;
@@ -734,7 +744,7 @@ export async function main(): Promise<void> {
 
   // ── Direct JSON-RPC handler (bypasses SSE, for tests) ──
 
-  async function handleDirectRPC(msg: any): Promise<any> {
+  async function handleDirectRPC(msg: any, profileName?: string): Promise<any> {
     if (!msg || typeof msg !== 'object') {
       return { jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null };
     }
@@ -759,7 +769,7 @@ export async function main(): Promise<void> {
       return {
         jsonrpc: '2.0',
         id: msg.id,
-        result: { tools: getMergedTools() },
+        result: { tools: getMergedTools(profileName) },
       };
     }
 
@@ -781,7 +791,7 @@ export async function main(): Promise<void> {
       const popped = popBrainToken((msg.params?.arguments ?? {}) as Record<string, unknown>);
       const identity = resolveBrainIdentity(popped.token);
       try {
-        const out = await withBrainEvent(toolName, popped.args, identity, 'rpc', () => dispatchTool(toolName, popped.args, identity));
+        const out = await withBrainEvent(toolName, popped.args, identity, 'rpc', () => dispatchTool(toolName, popped.args, identity, profileName));
         const structured = out.isError ? undefined : toStructuredContent(out.text);
         return {
           jsonrpc: '2.0',

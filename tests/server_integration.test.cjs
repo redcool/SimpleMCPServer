@@ -131,6 +131,7 @@ before(async () => {
     allowedIps: ['127.0.0.1', '::1'],
     authToken: '',
     allowedTools: [],
+    toolProfiles: { slim: ['bridge.list', 'server.status'] },
     limits: {
       maxBodyBytes: 1048576,
       maxUploadBytes: 1048576,
@@ -241,6 +242,19 @@ test('/rpc tools/list 隐藏危险工具与 editor.eval；/rpc 能调用 adapter
   assert.equal(ping.result?.content?.[0]?.text, 'pong', '/rpc routes adapter tool');
   const echo = await rpcCall('fake.echo', { text: '你好' });
   assert.equal(echo.result?.content?.[0]?.text, '你好');
+});
+
+test('toolProfiles：?profile= 与 x-mcp-profile 裁剪 /rpc 工具列表并门控调用', async () => {
+  const post = async (urlPath, headers, body) => {
+    const r = await fetch(baseUrl + urlPath, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    return r.json();
+  };
+  const list = await post('/rpc?profile=slim', {}, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  assert.deepEqual(list.result.tools.map((t) => t.name).sort(), ['bridge.list', 'server.status']);
+  const denied = await post('/rpc', { 'x-mcp-profile': 'slim' }, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'fake.ping', arguments: {} } });
+  assert.match(JSON.stringify(denied), /not allowed by tool profile 'slim'/);
+  const allowed = await post('/rpc', { 'x-mcp-profile': 'slim' }, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'bridge.list', arguments: {} } });
+  assert.match(allowed.result.content[0].text, /"bridges"/);
 });
 
 test('/rpc 与 MCP 使用同一分发器：list 一致、工具调用一致、evalEnabled 门控一致', async () => {

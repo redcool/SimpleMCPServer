@@ -49,6 +49,7 @@ agent (LLM) → hub /rpc|MCP → WebSocket → Unity 主线程执行工具 → �
 | `game.loop.latest` | 只取最新一帧 |
 | `game.hardware.set` | 设置下一帧生效的虚拟硬件状态：`keys`（当前按住的键，替换）、`mouse{x,y,delta,scroll,buttons}`、`axes`、`releaseAll` |
 | `game.hardware.state` | 当前虚拟硬件状态 |
+| `game.loop.digest` | 压缩认知地图：事件（信号阈值/场景/UI 变化）、UI 文本与可交互元素、信号 min/max/avg/trend |
 
 每帧快照（紧凑 JSON，无全量 UI 扫描）：
 
@@ -77,23 +78,91 @@ agent (LLM) → hub /rpc|MCP → WebSocket → Unity 主线程执行工具 → �
 - 重连间隔 3s → 1.5s；
 - 逐消息日志改为默认关闭。
 
-## 4. 仍待完成（第二阶段）
+## 4. 已实现（第二阶段）：桥侧认知地图 + 攻略/技能运行时
 
-1. **反应层运行时**：把逐帧控制器做成可复用模块（hub 内 Node 策略脚本，或 Unity 内 C# 技能脚本 / 外部 sidecar），让 agent 写一次策略即可 60Hz 运行；
-2. **流式通道**：hub 增加面向控制器/外部模型的持续会话（订阅帧流、推送硬件状态），而不是每帧走 `/rpc`；
-3. **游戏技能库**：把“找可点 UI、点按钮、等文本出现、沿路径点击/拖动、自动战斗”等做成通用技能，跨游戏复用；
-4. **同步到 Unity 工程**：桥源码改动需要同步到 `Assets/SimpleMCPBridge_Unity`（或使用 UPM 引用）并重新编译，再在真实工程（dc / TestPower2022）验证 60fps 下延迟与稳定性；
-5. **心智模型**：LLM 负责目标/规则/地图更新，反应层负责毫秒级动作；两者之间用事件（UI 出现、血量阈值、场景切换、未知局面）通信，避免每帧调用 LLM。
+> 反应层、认知地图压缩、技能执行全部放在 **Unity bridge**；hub 只做通用控制面/转发，不跑 60Hz 循环，也不持有游戏逻辑。
 
-## 5. 首轮实机验证（2026-12-17，dc 工程 Unity 2022.3.27f1）
+### 4.1 认知地图 / 事件（`game.loop.digest`）
 
-- 桥源码同步到 `Assets/SimpleMCPBridge` 后编译通过，Edit Mode 注册 117 个工具、Play Mode 128 个（含 7 个新工具）；
+`game.loop.start` 新增可选参数：
+
+- `uiIntervalFrames`（默认 10，0=关闭）：每 N 帧扫描一次 UI（uGUI/TMP + 有 NGUI 时含 NGUI），生成 UI 文本与可交互元素摘要；
+- `events: [{ id, signal, op, value, cooldownMs }]`：信号阈值事件（边沿触发 + 冷却），例如血量 `<=30`。
+
+新增 `game.loop.digest` 参数 `sinceEvent / eventLimit / includeUi / includeLatest`，返回：
+
+- `events`：信号阈值、场景切换、UI 变化（`added`/`removed` 文本）的增量事件流；
+- `ui`：当前场景、texts、interactive 元素（type/path/label/center/interactable）；
+- `signals`：每个信号的当前值 + min/max/avg/trend/count；
+- `latest`：最新紧凑帧（可选）。
+
+LLM 每次只读 digest 的事件与摘要，需要细节时再读 `game.loop.frames` 的原始帧。
+
+### 4.2 攻略/技能运行时（`game.skill.*`）
+
+技能是**声明式 JSON 状态机**，由 LLM 通过 MCP 写入/修改，桥在帧循环中执行（不需要每帧 MCP 往返，也不需要重新编译 Unity）：
+
+| 工具 | 说明 |
+|---|---|
+| `game.skill.save` | 保存到 Unity 工程根目录 `AgentStrategies/<name>.json`（与 `Assets/` 同级；Player 下为 `persistentDataPath/AgentStrategies/`） |
+| `game.skill.list` / `get` / `delete` | 本地攻略列表/读取/删除 |
+| `game.skill.run` | 按 `name` 或 inline `definition` 编译并启动；同时只跑一个 |
+| `game.skill.stop` / `status` | 停止并释放虚拟输入；查看 state/currentStep/stepsExecuted/loopIterations/elapsedMs/error/logs |
+
+支持步骤 `op`：`waitFor`、`assert`、`click`、`wait`、`setInput`、`if`/`else`、`loop`（`until`/`maxIterations`/`timeoutMs`）、`log`、`stop`。
+
+条件支持：`text` / `textNotContains` / `button` / `scene` / `signal`+`op`+`value` / `all` / `any` / `not`。
+
+示例（dc 实机保存于 `H:\Works\dc_trunk\dc\AgentStrategies\dc_enter_game.json`）：
+
+```json
+{
+  "name": "dc_enter_game",
+  "steps": [
+    { "op": "waitFor", "text": "前往", "timeoutMs": 30000 },
+    { "op": "click", "text": "前往", "timeoutMs": 8000 },
+    { "op": "waitFor", "scene": "BaseBuild_Scene_Main", "timeoutMs": 60000 },
+    { "op": "log", "message": "main city reached" }
+  ]
+}
+```
+
+技能运行在桥侧帧循环里；结束时/出错/停止时自动 `releaseAll` 虚拟输入。`HandlerUtils.ParseJsonObject` 修复了嵌套对象作为最后一个字段时被多裁掉 `}` 的解析问题；信号 `property` 支持点路径（如 `position.x`）。
+
+### 4.3 Hub 瘦身：工具 profile（`toolProfiles`）
+
+hub 不承载反应层；同时新增通用的 **工具 profile** 供 agent 裁剪上下文：
+
+- `config.json` 的 `toolProfiles`：`{ "slim": ["bridge.list","server.status"], "unity": ["server.*","game.*","input.*","scene.*"] }`；
+- 请求时用 `?profile=slim` 或请求头 `x-mcp-profile: slim`；规则同 `allowedTools`（精确名/前缀通配/`*`）；
+- MCP 会话在创建时绑定 profile；`/rpc` 按每个请求选择；
+- 未知 profile 返回空工具列表，调用被拒绝；未指定 profile 行为不变。
+
+## 5. 实机验证（2026-12-17，dc 工程 Unity 2022.3.27f1）
+
+第一批（帧循环/稳定性）：
+
+- 桥同步到 `Assets/SimpleMCPBridge` 后编译通过，Edit Mode 117 工具、Play Mode 128 工具（含 7 个帧循环/硬件工具）；
 - `game.loop.start` + `game.loop.frames` 在 Play Mode 约 1 秒内取得 100 帧（frame 70→169，time 0.46→0.93）；
 - `game.hardware.set keys=["w"]` 后 `input.get_state` 读到 `keys:["w"]`，`releaseAll` 后清零；
-- Play↔Edit 切换重连后 BridgeId 保持 `unity-dcdl-79d940b3…` 不变（此前每次重连都换 GUID）；
+- Play↔Edit 切换重连后 BridgeId 保持 `unity-dcdl-79d940b3…` 不变；
 - 默认关闭详细日志后，Editor.log 不再出现逐消息堆栈刷屏。
 
-## 6. 已知限制
+第二批（digest + 技能运行时）：
+
+- Edit Mode 工具数 125；`game.loop.start` 配置信号 `position.x` + 阈值事件后，`game.loop.digest` 返回事件（`signal rootNear <= 100 actual 0`）、UI 摘要和信号 min/max/avg/trend；
+- 技能 `dc_smoke`（log/assert/setInput/wait/if/loop）在 dc 实机完成：`state=completed, stepsExecuted=6, loopIterations=2`，输入结束后自动释放；
+- Play Mode 工具数 136；`game.loop.digest` 扫描到登录界面文本/可交互元素；
+- 技能 `dc_enter_game` 在 Play Mode 实机点击“前往”→ 等待场景 `BaseBuild_Scene_Main` → 成功进入主城（已保存到 dc 的 `AgentStrategies/`）；
+- 限制：当前 UI 扫描未发现 intro 的“跳過”按钮（NGUI/延迟出现），所以技能里等待“跳過”会超时；先保留已验证的登录→主城技能。
+
+## 6. Hub 瘦身与边界
+
+- 反应层/认知地图/技能执行全部在 Unity bridge；
+- hub 新增 `toolProfiles`（`?profile=` / `x-mcp-profile`）裁剪工具上下文，减少 300+ 工具对 agent 的负担；
+- 后续可继续瘦身：把 hub 里的 Blender/Unreal 专属工具定义逐步迁回各自 adapter/插件，hub 只保留通用路由/权限/资源/搜索/记忆；按需用 profile 给不同 agent 只暴露所需工具。
+
+## 7. 已知限制
 
 - 帧循环在 Editor 的 `EditorApplication.update`（或 Play Mode 的 `Update`）中执行，Unity 最小化/被遮挡时主线程更新可能降频（但连接不再被误杀）；
 - 每帧采集只读已注册信号与基础输入/玩家状态，不做全量 UI/场景扫描；需要更多数据时把属性加入 `signals`；

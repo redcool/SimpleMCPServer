@@ -66,9 +66,17 @@ const SERVER_TOOLS: MergedTool[] = [
   },
 ];
 
-export function getMergedTools(): MergedTool[] {
+export function getMergedTools(profileName?: string): MergedTool[] {
   const cfg = getCachedConfig();
   const isAllowed = (name: string) => isToolAllowedByPolicy(name, cfg.allowedTools);
+  // Named profiles slim the agent-facing tool surface. Unknown profile => empty list
+  // (and dispatchTool rejects calls with the same name).
+  let profilePatterns: string[] | undefined;
+  if (profileName) {
+    const profiles = cfg.toolProfiles ?? {};
+    if (!Object.prototype.hasOwnProperty.call(profiles, profileName)) return [];
+    profilePatterns = profiles[profileName];
+  }
   const seen = new Set<string>();
   const merged: MergedTool[] = [];
   // Server-side tools first
@@ -123,5 +131,6 @@ export function getMergedTools(): MergedTool[] {
       }
     }
   }
+  if (profilePatterns) return merged.filter((t) => isToolAllowedByPolicy(t.name, profilePatterns));
   return merged;
 }

@@ -7,7 +7,8 @@
 1. 调用 `server.status`：一次拿到版本、`evalEnabled`、工具数、已连 bridge、adapter、跨桥工具冲突和记忆插件状态。
 2. 需要完整工具名时调用 `bridge.list`（`detail=true` 才返回长列表）。
 3. 工具调用失败先看返回的 `hint`；常见错误的下一步见文末。
-4. 需要低延迟连续游玩时，用帧循环：`game.loop.start` → `game.loop.frames` / `game.hardware.set`；见 [帧级游玩架构](frame-pilot.md)。
+4. 需要低延迟连续游玩时，用帧循环 + 桥侧攻略：`game.loop.start` → `game.loop.digest`（事件/UI/信号摘要）→ LLM 写 JSON 攻略并 `game.skill.save`/`run` → 桥帧循环执行 `game.skill.*`；见 [帧级游玩架构](frame-pilot.md)。攻略保存在 Unity 工程根目录 `AgentStrategies/`（与 Assets 同级）。
+5. 工具太多时可在请求上加 `?profile=<name>` 或请求头 `x-mcp-profile: <name>`（需 `config.json` 配置 `toolProfiles`）只暴露所需子集。
 
 ## 1. Unity / Godot 场景
 

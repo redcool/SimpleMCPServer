@@ -102,6 +102,7 @@ http://127.0.0.1:45678/mcp-stream
   - Pipeline：`unreal.pipeline.validate` / `compare_manifest` / `smoke_test` / `snapshot`
   - Fracture：`unreal.fracture.export_meshes` / `export_vat` / `export_alembic` / `export_skeletal` / `manifest` / `validate`
   - Unreal 写操作统一要求 `confirm=true` 或 `dryRun=true`，且受 `evalEnabled` / `allowedTools` 门控
+- 可选 `toolProfiles` 命名工具子集：请求带 `?profile=<name>` 或 `x-mcp-profile: <name>` 裁剪 `tools/list` 并门控调用（hub 瘦身，见 docs/configuration.md）
 
 ### Unreal 接入说明
 

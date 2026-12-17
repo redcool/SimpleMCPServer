@@ -4,15 +4,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const pkg = require('../package.json');
 
-let config, state, dispatch, version, blenderTools;
+let config, state, dispatch, version, blenderTools, toolsModule;
 
 test.before(async () => {
-  [config, state, dispatch, version, blenderTools] = await Promise.all([
+  [config, state, dispatch, version, blenderTools, toolsModule] = await Promise.all([
     import('../dist/config.js'),
     import('../dist/bridgeState.js'),
     import('../dist/toolDispatch.js'),
     import('../dist/version.js'),
     import('../dist/blender/blenderTools.js'),
+    import('../dist/tools.js'),
   ]);
 });
 
@@ -36,6 +37,28 @@ test('allowedTools 空表示不限；非空时在列表与执行两侧同时生�
     );
   } finally {
     cfg.allowedTools = old;
+  }
+});
+
+test('toolProfiles 裁剪工具列表并拒绝未授权调用；未知 profile 为空/报错', async () => {
+  const cfg = config.getCachedConfig();
+  const old = cfg.toolProfiles;
+  try {
+    cfg.toolProfiles = { slim: ['bridge.list', 'server.status'] };
+    assert.deepEqual(toolsModule.getMergedTools('slim').map((t) => t.name).sort(), ['bridge.list', 'server.status']);
+    assert.deepEqual(toolsModule.getMergedTools('nope'), []);
+    const ok = await dispatch.dispatchTool('bridge.list', {}, null, 'slim');
+    assert.match(ok.text, /"bridges"/);
+    await assert.rejects(
+      () => dispatch.dispatchTool('web.search', { query: 'x' }, null, 'slim'),
+      /Tool is not allowed by tool profile 'slim': web\.search/,
+    );
+    await assert.rejects(
+      () => dispatch.dispatchTool('bridge.list', {}, null, 'nope'),
+      /Unknown tool profile: nope/,
+    );
+  } finally {
+    cfg.toolProfiles = old;
   }
 });
 
