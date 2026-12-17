@@ -50,6 +50,7 @@ export function getUnrealTools() {
         adapter: ADAPTER,
       },
     },
+    annotations: { readOnlyHint: true, idempotentHint: true },
   }));
 }
 

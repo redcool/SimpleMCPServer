@@ -11,10 +11,10 @@
 | `ip` / `port` | HTTP/WebSocket 监听地址和端口 | 代码默认 `127.0.0.1:45678`；模板是集成示例 |
 | `allowedIps` | HTTP、WebSocket、`/ab` 和 `/brain/*` 来源白名单 | 缺失或空数组回退到 `127.0.0.1`、`::1` |
 | `authToken` | AI-facing HTTP 的 Bearer 认证 | 覆盖 `/sse`、`/mcp`、`/mcp-stream`、`/rpc`、`/health`；`/ab` 与 `/brain/*` 仅受 `allowedIps` 保护；空值表示不启用；不要写入日志 |
-| `allowedTools` | 工具名白名单（精确匹配） | 空数组表示不限制；非空时在工具列表与执行两侧同时生效 |
+| `allowedTools` | 工具名白名单（精确名或前缀通配，如 `scene.*`、`blender.rig.*`；`*` 表示全部） | 空数组表示不限制；非空时在工具列表与执行两侧同时生效 |
 | `evalEnabled` | 任意代码执行工具门控 | 建议不需要时设为 `false` |
 | `encryption` / `encryptionKey` | Bridge 载荷 AES-256-CBC | 不是 TLS；不能替代网络层加密 |
-| `limits` | body、上传、prompt、context、并发和参数大小 | 具体默认值见模板与 `config.ts` |
+| `limits` | body、上传、prompt、context、并发、参数大小与结果大小（`maxToolResultChars`，0 表示不限制） | 具体默认值见模板与 `config.ts`；超过结果上限时文本被截断并附带提示 |
 | `llm` | AI 请求转发(渠道链:主渠道 + 最多 3 个 `fallbacks`) | 主渠道 key 可由 `LLM_API_KEY` 环境变量覆盖;回退渠道各带自己的 key(ollama 免 key) |
 | `mcpServers` | 外部 MCP 子进程 | `enabled:false` 可临时停用；重启生效 |
 | `webSearch` | `web.search` provider 顺序和超时 | 未配置凭据的 provider 会跳过 |

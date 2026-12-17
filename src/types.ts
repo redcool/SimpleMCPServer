@@ -2,6 +2,15 @@
  * Shared types for Unity SimpleMCPBridge_Unity communication.
  */
 
+/** MCP tool annotations (hints for agents; see MCP ToolAnnotations). */
+export interface ToolAnnotations {
+  title?: string;
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+}
+
 /** Reference to a Unity GameObject returned from the bridge. */
 export interface UnityObjectRef {
   instanceId: number;

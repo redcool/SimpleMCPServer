@@ -56,13 +56,17 @@ const TOOLS: UnrealPipelineTool[] = [
 ];
 
 export function getUnrealPipelineTools() {
-  return TOOLS.map((t) => ({
-    ...t,
-    inputSchema: {
-      ...t.inputSchema,
-      properties: { ...((t.inputSchema.properties ?? {}) as Record<string, unknown>), adapter: A },
-    },
-  }));
+  return TOOLS.map((t) => {
+    const readOnly = t.name !== 'unreal.pipeline.smoke_test';
+    return {
+      ...t,
+      inputSchema: {
+        ...t.inputSchema,
+        properties: { ...((t.inputSchema.properties ?? {}) as Record<string, unknown>), adapter: A },
+      },
+      annotations: { readOnlyHint: readOnly, ...(readOnly ? {} : { destructiveHint: true }) },
+    };
+  });
 }
 
 export async function runUnrealPipelineTool(

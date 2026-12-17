@@ -83,7 +83,7 @@ export interface AppConfig {
   /** Optional allowlist for exposed tool names (empty means all safe registered tools). */
   allowedTools: string[];
   /** Resource limits for untrusted requests. */
-  limits: { maxBodyBytes: number; maxUploadBytes: number; maxPromptChars: number; maxContextBytes: number; maxAiConcurrent: number; maxToolArgsBytes: number };
+  limits: { maxBodyBytes: number; maxUploadBytes: number; maxPromptChars: number; maxContextBytes: number; maxAiConcurrent: number; maxToolArgsBytes: number; maxToolResultChars?: number };
   llm: LLMConfig;
   /** External MCP servers (e.g. BlenderMCP) to proxy tools from. */
   mcpServers: MCPServerConfig[];
@@ -107,6 +107,19 @@ export function reloadConfig(): AppConfig {
 
 const DEFAULT_ALLOWED_IPS = ['127.0.0.1', '::1'];
 
+/** 工具白名单匹配：空数组不限制；支持精确名和前缀通配（如 "scene.*"、"blender.rig.*"、"*"）。 */
+export function isToolAllowedByPolicy(toolName: string, allowedTools: string[]): boolean {
+  if (!Array.isArray(allowedTools) || allowedTools.length === 0) return true;
+  for (const raw of allowedTools) {
+    if (typeof raw !== 'string') continue;
+    const pattern = raw.trim();
+    if (!pattern) continue;
+    if (pattern === '*' || pattern === toolName) return true;
+    if (pattern.endsWith('*') && toolName.startsWith(pattern.slice(0, -1))) return true;
+  }
+  return false;
+}
+
 export function loadAppConfig(): AppConfig {
   const defaults: AppConfig = {
     ip: '127.0.0.1',
@@ -117,7 +130,7 @@ export function loadAppConfig(): AppConfig {
     allowedIps: [...DEFAULT_ALLOWED_IPS],
     authToken: '',
     allowedTools: [],
-    limits: { maxBodyBytes: 1024 * 1024, maxUploadBytes: 512 * 1024 * 1024, maxPromptChars: 32_000, maxContextBytes: 256 * 1024, maxAiConcurrent: 4, maxToolArgsBytes: 256 * 1024 },
+    limits: { maxBodyBytes: 1024 * 1024, maxUploadBytes: 512 * 1024 * 1024, maxPromptChars: 32_000, maxContextBytes: 256 * 1024, maxAiConcurrent: 4, maxToolArgsBytes: 256 * 1024, maxToolResultChars: 0 },
     llm: {
       enabled: false,
       provider: 'openai',
@@ -159,7 +172,12 @@ export function loadAppConfig(): AppConfig {
       llm: { ...defaults.llm, ...(raw.llm ?? {}) },
       // Deep-merge webSearch (shallow spread would drop sub-objects like google/serper)
       limits: { ...defaults.limits, ...(raw.limits ?? {}) },
-      allowedTools: Array.isArray(raw.allowedTools) ? raw.allowedTools.filter((x: unknown) => typeof x === 'string' && x.length <= 200) : [],
+      allowedTools: Array.isArray(raw.allowedTools)
+        ? (raw.allowedTools as unknown[])
+            .filter((x: unknown): x is string => typeof x === 'string')
+            .map((x) => x.trim())
+            .filter((x) => x.length > 0 && x.length <= 200)
+        : [],
       authToken: typeof raw.authToken === 'string' ? raw.authToken : '',
       webSearch: {
         ...defaults.webSearch,
@@ -184,6 +202,12 @@ export function loadAppConfig(): AppConfig {
     }
     // Sanitize provider order: drop empties, keep only known names (validated in websearch.ts)
     if (!Array.isArray(cfg.webSearch.order)) cfg.webSearch.order = [...defaults.webSearch.order];
+    // maxToolResultChars: 0 表示不限制；仅接受非负数字
+    const rawResultLimit = (raw.limits ?? {}) as { maxToolResultChars?: unknown };
+    cfg.limits.maxToolResultChars =
+      typeof rawResultLimit.maxToolResultChars === 'number' && rawResultLimit.maxToolResultChars > 0
+        ? Math.floor(rawResultLimit.maxToolResultChars)
+        : 0;
     return cfg;
   } catch (e: any) {
     log('[Server] Config parse error, using defaults:', e.message);

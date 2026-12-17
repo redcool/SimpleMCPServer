@@ -2,7 +2,7 @@
 
 > 开始任务前阅读本文件。凡涉及功能、协议、工具、配置、测试或运行方式的变更，完成后必须更新本文件，并修改“最后更新”。
 >
-> 最后更新：2026-12-17（统一工具分发 `src/toolDispatch.ts`：MCP 与 `/rpc` 共用路由/门控，修复 `/rpc` 可绕过 `evalEnabled` 调用 `editor.eval` 及 adapter/unreal 工具不可达；`allowedTools` 执行侧生效；`src/version.ts` 单一版本来源；`SIMPLE_MCP_CONFIG` 与相对 `aiBrain.path`；补 HTTP 集成测试；文档与模板同步）
+> 最后更新：2026-12-17（Agent 使用优化：`allowedTools` 支持 `scene.*` 前缀通配；跨桥同名工具冲突检测/标注/拒绝并要求 `bridge.call`；MCP annotations（readOnlyHint/destructiveHint 等，adapter 透传）与写操作描述统一；错误附 hint、对象 JSON 结果同时给 `structuredContent`；`server.status` 工具、`bridge.list` 默认摘要/`detail=true`、`limits.maxToolResultChars` 可选截断；MCP resources 暴露 `docs/agent-workflows.md` 等；此前 0.0.13.15 统一工具分发/门控/版本来源/集成测试）
 
 ## 项目定位
 
@@ -75,6 +75,8 @@ npm start
 | `src/llm.ts` | LLM 请求转发、渠道链与回退 |
 | `src/websearch.ts` | `web.search` 多 provider 搜索 |
 | `src/pluginHost.ts` | ai-brain 插件宿主（相对路径解析、优雅降级） |
+| `src/resources.ts` | MCP resources 文档白名单与读取（`simplemcp://docs/*`） |
+| `docs/agent-workflows.md` | Agent 工作流入口（同时作为 MCP resource 暴露） |
 | `src/ab.ts` | AssetBundle 上传/下载中转 |
 | `src/crypto.ts` | Bridge 载荷加密 |
 | `src/logger.ts` | 日志输出 |

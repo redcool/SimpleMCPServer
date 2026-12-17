@@ -20,7 +20,9 @@ Unity/Godot Bridge --WebSocket----------------^
 
 ## 工具合并与路由
 
-`getMergedTools()` 按服务端工具、adapter、内置 Blender 工具、Bridge 工具合并，并按名字去重；adapter 命名空间优先。`allowedTools` 过滤暴露清单，并在 `dispatchTool()` 执行时再次校验（非空时生效，精确匹配）。Bridge 使用最后注册目标路由；具体 Bridge 工具数量取决于连接的 Bridge。
+`getMergedTools()` 按服务端工具、adapter、内置 Blender 工具、Unreal 工具、Bridge 工具合并，并按名字去重；adapter 命名空间优先。`allowedTools` 过滤暴露清单（支持 `scene.*` 这类前缀通配），并在 `dispatchTool()` 执行时再次校验。同一工具名被多个 Bridge 注册时，工具描述带 `[conflict: ...]` 标注，直接调用会被拒绝，需用 `bridge.call` 指定 `target`。
+
+工具可携带 MCP annotations（`readOnlyHint` / `destructiveHint` 等，外部 adapter 的 annotations 会透传）。MCP 的 `CallToolResult` 对 JSON 对象结果同时提供 `content` 文本和 `structuredContent`；超长结果可由 `limits.maxToolResultChars` 截断并附带提示。`server.status` 工具汇总版本、门控、Bridge、adapter、冲突和 brain 状态；`docs/` 下的核心工作流文档通过 MCP resources（`simplemcp://docs/*`）暴露。
 
 MCP 路径（`/mcp-stream`、`/sse`）与 `/rpc` 都只调用 `dispatchTool()`，因此工具范围、`evalEnabled` 和 `allowedTools` 门控一致。`version.ts` 从 `package.json` 读取版本，供 `serverInfo`、`/rpc initialize`、brain 上下文和外部 MCP client 使用。
 
@@ -33,6 +35,7 @@ MCP 路径（`/mcp-stream`、`/sse`）与 `/rpc` 都只调用 `dispatchTool()`�
 | `src/` | TypeScript 运行时源码 |
 | `src/toolDispatch.ts` | 统一工具分发：MCP 与 /rpc 共用；集中处理路由、evalEnabled、allowedTools 和错误 |
 | `src/version.ts` | 版本单一来源：从 package.json 读取版本与 server 名称 |
+| `src/resources.ts` | MCP resources：只读白名单方式暴露 `docs/` 下的核心工作流文档 |
 | `src/pluginHost.ts` | ai-brain 插件宿主：动态加载 `../SimpleAIBrain/dist/index.js`，注册 `memory.*`、`/brain/*` 路由与工具事件；加载失败优雅降级 |
 | `src/unreal/` | Unreal 适配器工具契约（health/capability/asset/pipeline/fracture/model）与统一 Python dispatcher 路由 |
 | `unreal5/` | Unreal 侧源码：`MCPUnrealBridge` C++ 插件、Python fallback、构建/同步脚本；UE 工程引用此目录 |

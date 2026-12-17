@@ -3,6 +3,7 @@
 import { WebSocket } from 'ws';
 import { encryptPayload } from './crypto.js';
 import { log } from './logger.js';
+import type { ToolAnnotations } from './types.js';
 export const MAX_BRIDGES = 50;
 export const MAX_PENDING = 10000;
 
@@ -51,7 +52,12 @@ export function callBridgeById(bridgeId: string, method: string, params: Record<
 export interface BridgeInfo {
   ws: WebSocket;
   id: string;
-  tools: Array<{ name: string; description: string; inputSchema?: Record<string, unknown> }>;
+  tools: Array<{
+    name: string;
+    description: string;
+    inputSchema?: Record<string, unknown>;
+    annotations?: ToolAnnotations;
+  }>;
   connectedAt: number;
   clientIp: string;
   clientPort: number;
@@ -66,6 +72,37 @@ export interface BridgeInfo {
 export const bridges = new Map<string, BridgeInfo>();
 /** Maps tool name → bridgeId for routing tool calls to the correct bridge. */
 export const toolToBridge = new Map<string, string>();
+
+export interface BridgeToolConflict {
+  tool: string;
+  bridges: string[];
+}
+
+/** 返回所有被多个 bridge 同时注册的工具名及其 bridgeId 列表（按工具名排序）。 */
+export function findBridgeToolConflicts(): BridgeToolConflict[] {
+  const owners = new Map<string, string[]>();
+  for (const [id, info] of bridges) {
+    for (const tool of info.tools) {
+      const list = owners.get(tool.name) ?? [];
+      list.push(id);
+      owners.set(tool.name, list);
+    }
+  }
+  const out: BridgeToolConflict[] = [];
+  for (const [tool, ids] of owners) {
+    if (ids.length > 1) out.push({ tool, bridges: ids });
+  }
+  return out.sort((a, b) => a.tool.localeCompare(b.tool));
+}
+
+/** 返回注册了指定工具名的 bridgeId 列表。 */
+export function bridgesRegisteringTool(toolName: string): string[] {
+  const out: string[] = [];
+  for (const [id, info] of bridges) {
+    if (info.tools.some((t) => t.name === toolName)) out.push(id);
+  }
+  return out;
+}
 
 /** Pending tool-call responses awaiting bridge reply, keyed by request ID. */
 export const pending = new Map<string, {

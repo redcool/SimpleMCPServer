@@ -4,14 +4,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const pkg = require('../package.json');
 
-let config, state, dispatch, version;
+let config, state, dispatch, version, blenderTools;
 
 test.before(async () => {
-  [config, state, dispatch, version] = await Promise.all([
+  [config, state, dispatch, version, blenderTools] = await Promise.all([
     import('../dist/config.js'),
     import('../dist/bridgeState.js'),
     import('../dist/toolDispatch.js'),
     import('../dist/version.js'),
+    import('../dist/blender/blenderTools.js'),
   ]);
 });
 
@@ -68,4 +69,61 @@ test('evalEnabled=false 时 dispatchTool 拒绝 editor.eval，且不会向 bridg
 test('版本单一来源：getServerVersion() 来自 package.json', () => {
   assert.equal(version.getServerVersion(), pkg.version);
   assert.equal(version.SERVER_NAME, 'simple-mcp-server');
+});
+
+test('allowedTools 支持前缀通配（scene.* / blender.rig.*）与全量通配 *', () => {
+  const cfg = config.getCachedConfig();
+  const old = cfg.allowedTools;
+  try {
+    cfg.allowedTools = ['scene.*', 'blender.rig.*'];
+    assert.equal(dispatch.isToolAllowed('scene.get_hierarchy'), true);
+    assert.equal(dispatch.isToolAllowed('scene'), false);
+    assert.equal(dispatch.isToolAllowed('blender.rig.humanoid'), true);
+    assert.equal(dispatch.isToolAllowed('blender.mesh.primitive'), false);
+    cfg.allowedTools = ['*'];
+    assert.equal(dispatch.isToolAllowed('anything.here'), true);
+    cfg.allowedTools = [];
+    assert.equal(dispatch.isToolAllowed('anything.here'), true);
+  } finally {
+    cfg.allowedTools = old;
+  }
+});
+
+test('applyResultBudget 按 limits.maxToolResultChars 截断并给出提示', () => {
+  const cfg = config.getCachedConfig();
+  const old = cfg.limits.maxToolResultChars;
+  try {
+    cfg.limits.maxToolResultChars = 200;
+    const out = dispatch.applyResultBudget('fake.long', { text: 'a'.repeat(500) });
+    assert.equal(out.text.length, 200);
+    assert.match(out.text, /fake\.long result truncated: 500 chars > limits\.maxToolResultChars \(200\)/);
+
+    cfg.limits.maxToolResultChars = 0;
+    assert.equal(dispatch.applyResultBudget('fake.long', { text: 'a'.repeat(500) }).text.length, 500);
+  } finally {
+    cfg.limits.maxToolResultChars = old;
+  }
+});
+
+test('toStructuredContent：对象 JSON 转结构化，数组和纯文本返回 undefined', () => {
+  assert.deepEqual(dispatch.toStructuredContent('{"a":1}'), { a: 1 });
+  assert.equal(dispatch.toStructuredContent('[1,2]'), undefined);
+  assert.equal(dispatch.toStructuredContent('plain text'), undefined);
+});
+
+test('Blender curated 工具 annotations：只读工具标 readOnlyHint=true，写工具 false', () => {
+  const tools = blenderTools.getCuratedBlenderTools();
+  const byName = new Map(tools.map((t) => [t.name, t]));
+  assert.equal(byName.get('blender.health')?.annotations?.readOnlyHint, true);
+  assert.equal(byName.get('blender.mesh.primitive')?.annotations?.readOnlyHint, false);
+  assert.equal(byName.get('blender.rig.validate')?.annotations?.readOnlyHint, true);
+});
+
+test('errorHint 覆盖常见失败并返回下一步提示', () => {
+  assert.match(dispatch.errorHint('No bridge connected') || '', /bridge/);
+  assert.match(dispatch.errorHint('editor.eval is disabled (evalEnabled=false)') || '', /evalEnabled=true/);
+  assert.match(dispatch.errorHint('Tool is not allowed (allowedTools): x') || '', /allowedTools/);
+  assert.match(dispatch.errorHint('Tool x is registered by multiple bridges (a, b)') || '', /bridge\.call/);
+  assert.match(dispatch.errorHint('write operation requires confirm=true or dryRun=true') || '', /dryRun=true/);
+  assert.equal(dispatch.errorHint('something else'), undefined);
 });

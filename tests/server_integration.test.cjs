@@ -17,6 +17,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let child, baseUrl, tmpDir, port, logs = '';
 let bridgeWs, sessionId;
+const extraWs = [];
+
+async function connectBridge(bridgeId, tools) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+  ws.on('message', (raw) => {
+    let msg;
+    try { msg = JSON.parse(String(raw)); } catch { return; }
+    if (msg && msg.id && msg.method) {
+      let params = {};
+      try { params = JSON.parse(msg.paramsJson || '{}'); } catch { /* ignore */ }
+      ws.send(JSON.stringify({ id: msg.id, result: { method: msg.method, params } }));
+    }
+  });
+  await new Promise((resolve, reject) => {
+    ws.once('open', resolve);
+    ws.once('error', reject);
+  });
+  ws.send(JSON.stringify({ type: 'register_tools', bridgeId, tools }));
+  extraWs.push(ws);
+  return ws;
+}
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -190,6 +211,7 @@ before(async () => {
 });
 
 after(async () => {
+  for (const ws of extraWs) { try { ws.close(); } catch { /* ignore */ } }
   try { if (bridgeWs) bridgeWs.close(); } catch { /* ignore */ }
   try { if (child) child.kill(); } catch { /* ignore */ }
   // 给子进程一个退出窗口，随后清理临时目录
@@ -249,16 +271,114 @@ test('/rpc 与 MCP 使用同一分发器：list 一致、工具调用一致、ev
   // 3) /rpc 直接调用 editor.eval 与 bridge.call('editor.eval') 都被 evalEnabled 拒绝
   const rpcEval = await rpcCall('editor.eval', { code: '1+1' });
   assert.match(rpcEval.error?.message || '', /editor\.eval is disabled \(evalEnabled=false\)/);
+  assert.match(rpcEval.error?.data?.hint || '', /evalEnabled=true/);
   const rpcBridgeCall = await rpcCall('bridge.call', { target: 'test-bridge', method: 'editor.eval' });
   assert.match(rpcBridgeCall.error?.message || '', /editor\.eval is disabled \(evalEnabled=false\)/);
 
-  // 4) MCP 路径也对 editor.eval / 危险 adapter 工具拒绝
+  // 4) MCP 路径也对 editor.eval / 危险 adapter 工具拒绝，并附带可操作 hint
   const mcpEval = await mcpPost({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'editor.eval', arguments: {} } });
   assert.equal(mcpEval.body.result.isError, true);
-  assert.match(mcpEval.body.result.content[0].text, /editor\.eval is disabled/);
+  const mcpEvalPayload = JSON.parse(mcpEval.body.result.content[0].text);
+  assert.match(mcpEvalPayload.error, /editor\.eval is disabled/);
+  assert.match(mcpEvalPayload.hint || '', /evalEnabled=true/);
   const rpcDanger = await rpcCall('fake.execute_code');
   assert.match(rpcDanger.error?.message || '', /code-execution tool is disabled \(evalEnabled=false\)/);
   const mcpDanger = await mcpPost({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'fake.execute_code', arguments: {} } });
   assert.equal(mcpDanger.body.result.isError, true);
   assert.match(mcpDanger.body.result.content[0].text, /code-execution tool is disabled/);
+});
+
+test('工具 annotations：内建工具/Unreal/Blender/adapter 透传，写操作有统一说明', async () => {
+  const tools = (await rpcList()).result.tools;
+  const byName = new Map(tools.map((t) => [t.name, t]));
+  assert.equal(byName.get('server.status')?.annotations?.readOnlyHint, true);
+  assert.equal(byName.get('bridge.list')?.annotations?.readOnlyHint, true);
+  assert.equal(byName.get('bridge.call')?.annotations?.destructiveHint, true);
+  assert.equal(byName.get('web.search')?.annotations?.openWorldHint, true);
+  assert.equal(byName.get('fake.ping')?.annotations?.readOnlyHint, true, 'adapter annotations pass through');
+  assert.equal(byName.get('unreal.health')?.annotations?.readOnlyHint, true);
+  const createPrimitive = byName.get('unreal.model.create_primitive');
+  assert.equal(createPrimitive?.annotations?.readOnlyHint, false);
+  assert.equal(createPrimitive?.annotations?.destructiveHint, true);
+  assert.match(createPrimitive?.description || '', /Write operation: preview with dryRun=true, then execute with confirm=true\./);
+});
+
+test('server.status 与 bridge.list 摘要/详情：结构化返回精简信息', async () => {
+  const list = await rpcCall('bridge.list');
+  const summary = JSON.parse(list.result.content[0].text);
+  assert.equal(summary.count, 1);
+  assert.equal(summary.bridges[0].toolCount, 2);
+  assert.equal(summary.bridges[0].toolNames, undefined);
+  assert.deepEqual(summary.conflicts, []);
+  assert.equal(list.result.structuredContent?.count, 1, '/rpc also proxies structuredContent');
+
+  const detailed = JSON.parse((await rpcCall('bridge.list', { detail: true })).result.content[0].text);
+  assert.deepEqual(detailed.bridges[0].toolNames.sort(), ['custom.one', 'editor.eval']);
+
+  const statusRes = await rpcCall('server.status');
+  const status = JSON.parse(statusRes.result.content[0].text);
+  assert.equal(status.status, 'ok');
+  assert.equal(status.name, 'simple-mcp-server');
+  assert.equal(status.version, require('../package.json').version);
+  assert.equal(status.evalEnabled, false);
+  assert.equal(status.bridgeCount, 1);
+  assert.deepEqual(status.conflicts, []);
+  assert.ok(status.adapters.some((a) => a.name === 'fake' && a.enabled));
+  assert.equal(status.brain.loaded, false);
+  assert.equal(statusRes.result.structuredContent?.version, status.version);
+
+  const mcpStatus = await mcpPost({ jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'server.status', arguments: {} } });
+  assert.equal(mcpStatus.body.result.structuredContent?.name, 'simple-mcp-server');
+});
+
+test('跨桥同名冲突：工具描述标注冲突，直接调用被拒并提示 bridge.call，显式指定桥可用', async () => {
+  const second = await connectBridge('test-bridge-2', [
+    { name: 'custom.one', description: 'duplicate fixture', inputSchema: { type: 'object' } },
+  ]);
+  await waitFor(async () => {
+    const tools = (await rpcList()).result.tools;
+    const t = tools.find((x) => x.name === 'custom.one');
+    return /\[conflict: registered by 2 bridges/.test(t?.description || '');
+  }, 10000, 'conflict annotation');
+
+  const direct = await rpcCall('custom.one', { a: 1 });
+  assert.match(direct.error?.message || '', /registered by multiple bridges/);
+  assert.match(direct.error?.data?.hint || '', /bridge\.call/);
+  const mcpDirect = await mcpPost({ jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'custom.one', arguments: {} } });
+  assert.equal(mcpDirect.body.result.isError, true);
+  assert.match(mcpDirect.body.result.content[0].text, /registered by multiple bridges/);
+
+  const explicit = await rpcCall('bridge.call', { target: 'test-bridge', method: 'custom.one', params: { a: 7 } });
+  assert.match(explicit.result.content[0].text, /custom\.one/);
+
+  const status = JSON.parse((await rpcCall('server.status')).result.content[0].text);
+  assert.equal(status.conflicts.length, 1);
+  assert.equal(status.conflicts[0].tool, 'custom.one');
+  assert.equal(status.conflicts[0].bridges.length, 2);
+
+  second.close();
+  await waitFor(async () => {
+    const tools = (await rpcList()).result.tools;
+    const t = tools.find((x) => x.name === 'custom.one');
+    return !/\[conflict:/.test(t?.description || '');
+  }, 10000, 'conflict cleared after closing second bridge');
+});
+
+test('MCP resources：工作流文档可见可读；/rpc 提供相同读取', async () => {
+  const mcpList = await mcpPost({ jsonrpc: '2.0', id: 30, method: 'resources/list' });
+  const resources = mcpList.body.result.resources;
+  assert.ok(resources.some((r) => r.uri === 'simplemcp://docs/agent-workflows'));
+  const mcpRead = await mcpPost({
+    jsonrpc: '2.0', id: 31, method: 'resources/read', params: { uri: 'simplemcp://docs/agent-workflows' },
+  });
+  const text = mcpRead.body.result.contents[0].text;
+  assert.match(text, /server\.status/);
+  assert.match(text, /bridge\.call/);
+
+  const rpcListRes = await rpc('resources/list', {});
+  assert.ok(rpcListRes.result.resources.some((r) => r.uri === 'simplemcp://docs/agent-workflows'));
+  const rpcRead = await rpc('resources/read', { uri: 'simplemcp://docs/agent-workflows' });
+  assert.match(rpcRead.result.contents[0].text, /Blender/);
+  const missing = await rpc('resources/read', { uri: 'simplemcp://docs/nope' });
+  assert.match(missing.error?.message || '', /Unknown resource/);
 });

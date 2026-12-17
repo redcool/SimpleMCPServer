@@ -13,6 +13,7 @@ import { join } from 'path';
 import { log } from './logger.js';
 import type { MCPServerConfig } from './config.js';
 import { SERVER_NAME, getServerVersion } from './version.js';
+import type { ToolAnnotations } from './types.js';
 
 export interface AdapterTool {
   /** Prefixed name as seen by clients, e.g. blender.get_scene_info. */
@@ -22,6 +23,8 @@ export interface AdapterTool {
   originalName: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** Upstream MCP annotations passed through when the external server provides them. */
+  annotations?: ToolAnnotations;
 }
 
 interface AdapterState {
@@ -141,6 +144,7 @@ async function startOne(cfg: MCPServerConfig): Promise<void> {
       originalName: String(t.name),
       description: String(t.description ?? ''),
       inputSchema: (t.inputSchema ?? { type: 'object' }) as Record<string, unknown>,
+      ...(t.annotations && typeof t.annotations === 'object' ? { annotations: t.annotations as ToolAnnotations } : {}),
     }));
     // Mark enabled only after tools are fetched — a half-connected adapter must
     // not leak into listings.

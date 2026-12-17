@@ -13,7 +13,8 @@
         "maxPromptChars": 32000,
         "maxContextBytes": 262144,
         "maxAiConcurrent": 4,
-        "maxToolArgsBytes": 262144
+        "maxToolArgsBytes": 262144,
+        "maxToolResultChars": 0
     },
     "llm": {
         "enabled": true,

@@ -5,7 +5,12 @@ import { randomUUID } from 'crypto';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import {
+  ListToolsRequestSchema,
+  CallToolRequestSchema,
+  ListResourcesRequestSchema,
+  ReadResourceRequestSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import { popBrainToken, resolveBrainIdentity, withBrainEvent, initBrain, handleBrainRoute, shutdownBrain } from './pluginHost.js';
 import { WebSocketServer, WebSocket } from 'ws';
 import { log } from './logger.js';
@@ -30,7 +35,8 @@ import { getMergedTools } from './tools.js';
 import { getSearchProviderSummary } from './websearch.js';
 import { handleABRequest } from './ab.js';
 import { startAdapters, stopAdapters, getAdapterHealth } from './mcpAdapter.js';
-import { dispatchTool } from './toolDispatch.js';
+import { dispatchTool, errorHint, toStructuredContent } from './toolDispatch.js';
+import { listResourceDefinitions, readResourceText } from './resources.js';
 import { SERVER_NAME, getServerVersion } from './version.js';
 
 let activeAIRequests = 0;
@@ -63,12 +69,21 @@ export async function main(): Promise<void> {
   function createMcpServer(): Server {
     const server = new Server(
       { name: SERVER_NAME, version: getServerVersion() },
-      { capabilities: { tools: {} } },
+      { capabilities: { tools: {}, resources: {} } },
     );
 
   // ── Tool listing: merge all bridges' tools (dedup by name, last-wins) ──
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     return { tools: getMergedTools() };
+  });
+
+  // ── Resources: expose core workflow docs to agents ──
+  server.setRequestHandler(ListResourcesRequestSchema, async () => {
+    return { resources: listResourceDefinitions() };
+  });
+  server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+    const r = readResourceText(request.params.uri);
+    return { contents: [{ uri: r.uri, mimeType: r.mimeType, text: r.text }] };
   });
 
   // ── CallTool 外壳:计时 + 成败都触发 onToolEvent(M01 §3 #3)──
@@ -79,13 +94,17 @@ export async function main(): Promise<void> {
     const identity = resolveBrainIdentity(popped.token);
     try {
       const out = await withBrainEvent(toolName, popped.args, identity, 'mcp', () => dispatchTool(toolName, popped.args, identity));
+      const structured = out.isError ? undefined : toStructuredContent(out.text);
       return {
         content: [{ type: 'text' as const, text: out.text }],
         ...(out.isError ? { isError: true } : {}),
+        ...(structured ? { structuredContent: structured } : {}),
       } as never;
     } catch (err: any) {
+      const message = err?.message ?? String(err);
+      const hint = errorHint(message);
       return {
-        content: [{ type: 'text' as const, text: JSON.stringify({ error: err?.message ?? String(err) }) }],
+        content: [{ type: 'text' as const, text: JSON.stringify({ error: message, ...(hint ? { hint } : {}) }) }],
         isError: true,
       } as never;
     }
@@ -725,7 +744,7 @@ export async function main(): Promise<void> {
         id: msg.id,
         result: {
           protocolVersion: String(msg.params?.protocolVersion || '2025-06-18'),
-          capabilities: { tools: {} },
+          capabilities: { tools: {}, resources: {} },
           serverInfo: { name: SERVER_NAME, version: getServerVersion() },
         },
       };
@@ -744,25 +763,42 @@ export async function main(): Promise<void> {
       };
     }
 
+    if (msg.method === 'resources/list') {
+      return { jsonrpc: '2.0', id: msg.id, result: { resources: listResourceDefinitions() } };
+    }
+
+    if (msg.method === 'resources/read') {
+      try {
+        const r = readResourceText(String(msg.params?.uri || ''));
+        return { jsonrpc: '2.0', id: msg.id, result: { contents: [r] } };
+      } catch (err: any) {
+        return { jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: err?.message ?? String(err) } };
+      }
+    }
+
     if (msg.method === 'tools/call') {
       const toolName = String(msg.params?.name || '');
       const popped = popBrainToken((msg.params?.arguments ?? {}) as Record<string, unknown>);
       const identity = resolveBrainIdentity(popped.token);
       try {
         const out = await withBrainEvent(toolName, popped.args, identity, 'rpc', () => dispatchTool(toolName, popped.args, identity));
+        const structured = out.isError ? undefined : toStructuredContent(out.text);
         return {
           jsonrpc: '2.0',
           id: msg.id,
           result: {
             content: [{ type: 'text', text: out.text }],
             ...(out.isError ? { isError: true } : {}),
+            ...(structured ? { structuredContent: structured } : {}),
           },
         };
       } catch (err: any) {
+        const message = err?.message ?? String(err);
+        const hint = errorHint(message);
         return {
           jsonrpc: '2.0',
           id: msg.id,
-          error: { code: -32603, message: err?.message ?? String(err) },
+          error: { code: -32603, message, ...(hint ? { data: { hint } } : {}) },
         };
       }
     }

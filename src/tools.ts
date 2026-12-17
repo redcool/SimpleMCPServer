@@ -1,6 +1,6 @@
-import { getCachedConfig } from './config.js';
+import { getCachedConfig, isToolAllowedByPolicy } from './config.js';
 import { getBrain } from './pluginHost.js';
-import { bridges, toolToBridge } from './bridgeState.js';
+import { bridges, toolToBridge, findBridgeToolConflicts } from './bridgeState.js';
 import { getAdapterTools, isDangerAdapterTool } from './mcpAdapter.js';
 import { getCuratedBlenderTools } from './blender/blenderTools.js';
 import { getUnrealTools } from './unreal/unrealTools.js';
@@ -9,13 +9,26 @@ import { getUnrealCapabilityTools } from './unreal/unrealCapabilityTools.js';
 import { getUnrealPipelineTools } from './unreal/unrealPipelineTools.js';
 import { getUnrealFractureTools } from './unreal/unrealFractureTools.js';
 import { getUnrealModelTools } from './unreal/unrealModelTools.js';
+import type { ToolAnnotations } from './types.js';
 // ── Server-side tools (bridge management) ──
 
-const SERVER_TOOLS: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }> = [
+export interface MergedTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations?: ToolAnnotations;
+}
+
+const SERVER_TOOLS: MergedTool[] = [
   {
     name: 'bridge.list',
-    description: 'List all connected bridge clients with IP, port, tools count, and tool names',
-    inputSchema: { type: 'object', properties: {} },
+    description:
+      'List connected bridge clients (IP, port, tool count). Pass detail=true to include each bridge\'s full tool names.',
+    inputSchema: {
+      type: 'object',
+      properties: { detail: { type: 'boolean', description: 'Include full toolNames per bridge (default false).' } },
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
   },
   {
     name: 'bridge.call',
@@ -29,6 +42,14 @@ const SERVER_TOOLS: Array<{ name: string; description: string; inputSchema: Reco
       },
       required: ['target', 'method'],
     },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+  },
+  {
+    name: 'server.status',
+    description:
+      'Compact server status: version, evalEnabled, allowedTools, tool/bridge/adapter/brain summary and cross-bridge tool conflicts. Prefer this over probing /health.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, idempotentHint: true },
   },
   {
     name: 'web.search',
@@ -41,14 +62,15 @@ const SERVER_TOOLS: Array<{ name: string; description: string; inputSchema: Reco
       },
       required: ['query'],
     },
+    annotations: { readOnlyHint: true, openWorldHint: true },
   },
 ];
 
-export function getMergedTools(): Array<{ name: string; description: string; inputSchema: Record<string, unknown> }> {
+export function getMergedTools(): MergedTool[] {
   const cfg = getCachedConfig();
-  const isAllowed = (name: string) => cfg.allowedTools.length === 0 || cfg.allowedTools.includes(name);
+  const isAllowed = (name: string) => isToolAllowedByPolicy(name, cfg.allowedTools);
   const seen = new Set<string>();
-  const merged: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }> = [];
+  const merged: MergedTool[] = [];
   // Server-side tools first
   for (const tool of SERVER_TOOLS) {
     if (!isAllowed(tool.name)) continue;
@@ -83,7 +105,8 @@ export function getMergedTools(): Array<{ name: string; description: string; inp
       merged.push({ ...tool, inputSchema: tool.inputSchema ?? { type: 'object' } });
     }
   }
-  // Merge bridge tools (last-registration-wins) — annotate the current routing target
+  // Merge bridge tools; annotate source bridge and warn when multiple bridges register the same name
+  const conflictOwners = new Map(findBridgeToolConflicts().map((c) => [c.tool, c.bridges] as const));
   for (const [_id, info] of [...bridges.entries()].reverse()) {
     for (const tool of info.tools) {
       if (!cfg.evalEnabled && tool.name === 'editor.eval') continue;
@@ -92,7 +115,11 @@ export function getMergedTools(): Array<{ name: string; description: string; inp
         const targetId = toolToBridge.get(tool.name);
         const targetInfo = targetId ? bridges.get(targetId) : undefined;
         const sourceTag = targetInfo && targetId ? `[bridge: ${targetInfo.clientIp}:${targetInfo.clientPort} (${targetId.slice(0, 8)})] ` : '';
-        merged.push({ ...tool, description: sourceTag + tool.description, inputSchema: tool.inputSchema ?? { type: 'object' } });
+        const owners = conflictOwners.get(tool.name);
+        const conflictTag = owners
+          ? `[conflict: registered by ${owners.length} bridges (${owners.map((id) => id.slice(0, 8)).join(', ')}); call via bridge.call target=<bridgeId>] `
+          : '';
+        merged.push({ ...tool, description: sourceTag + conflictTag + tool.description, inputSchema: tool.inputSchema ?? { type: 'object' } });
       }
     }
   }

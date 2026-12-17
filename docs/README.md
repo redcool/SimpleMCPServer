@@ -6,6 +6,7 @@
 - [架构与目录](architecture.md)：Server、Bridge、adapter 和工具层边界。
 - [配置与安全](configuration.md)：配置字段、访问控制、危险工具与资源限制。
 - [后端接入](integrations.md)：Unity/Godot Bridge、BlenderMCP、Unreal MCP、SimpleAIBrain 记忆系统与多实例。
+- [Agent 工作流](agent-workflows.md)：常用工作流、工具 annotations、跨桥冲突、错误 hint；同时通过 MCP resource `simplemcp://docs/agent-workflows` 暴露。
 - [开发与验证](development.md)：构建、测试、E2E 前置条件与已知限制。
 - [Blender 模板工具](blender-mcp-template-tools.md)：工具参数和工作流；状态标记以源码和实际测试为准。
 - [Unreal 破碎流水线](unreal-fracture-pipeline.md)：UE 5.8.2 真破碎导出与跨引擎静态物理闭环实测记录。

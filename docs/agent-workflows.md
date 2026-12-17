@@ -1,0 +1,50 @@
+# Agent 工作流入口
+
+> 本文档由 MCP resource `simplemcp://docs/agent-workflows` 提供。工具名与参数以 `tools/list` 的实际返回为准。
+
+## 0. 开始前：先看状态
+
+1. 调用 `server.status`：一次拿到版本、`evalEnabled`、工具数、已连 bridge、adapter、跨桥工具冲突和记忆插件状态。
+2. 需要完整工具名时调用 `bridge.list`（`detail=true` 才返回长列表）。
+3. 工具调用失败先看返回的 `hint`；常见错误的下一步见文末。
+
+## 1. Unity / Godot 场景
+
+1. 确认 `server.status.bridges` 非空；没有 bridge 时先在编辑器加载对应 Bridge（Unity 用 MCPBridge 组件，Godot 用 addons 脚本）。
+2. 只读查询优先：`scene.get_hierarchy` 等 `scene.*` 工具（具体名称以 `tools/list` 为准）。
+3. 修改场景后重新查询验证结果；`editor.eval` 与危险 adapter 工具只在 `evalEnabled=true` 时可用。
+4. Unity 与 Godot 同时在线时可能出现同名工具（例如 `camera.screenshot`、`input.*`）：工具描述会标注 `[conflict: ...]`，直接调用会被拒绝；用 `bridge.call` 的 `target=<bridgeId>` 明确指定桥。
+
+## 2. Blender 建模
+
+1. 查状态：`blender.health`，需要场景摘要时用 `blender.get_scene_info`。
+2. 建模：`blender.mesh.primitive`、`blender.material.pbr`、`blender.mesh.boolean`、`blender.rig.humanoid`、`blender.body.build` 等 curated 工具。
+3. 校验：`blender.rig.validate`、`blender.rig.weights.validate`、`blender.anim.loop_check`、`blender.uv.check`。
+4. 预览：`blender.get_viewport_screenshot`（结果图片保存到 `mcp-media/` 并返回路径，不要把图片当作文本处理）。
+5. 导出：`blender.scene.export`（preset 可选 unity / unreal / godot）；导出后用 `blender.asset.validate` 或 `blender.export.validate` 检查 manifest。
+6. 多实例（`blender` 与 `blender2`）时，在工具参数里传 `adapter`；不传则用第一个可用实例。
+
+## 3. Unreal
+
+1. 查状态：`unreal.health`、`unreal.capabilities`、`unreal.project.info`。
+2. 只读：`unreal.level.snapshot`、`unreal.asset.manifest`、`unreal.model.inspect`、`unreal.pipeline.snapshot`。
+3. 写操作：先传 `dryRun=true` 预览，确认后再传 `confirm=true` 执行（`unreal.model.*`、`unreal.actor.*`、`unreal.fracture.export_*` 等）。
+4. 校验：`unreal.pipeline.validate`、`unreal.fracture.validate`；导出产物以 manifest 和校验结果为准，不凭口头声明判断成功。
+
+## 4. 记忆系统（SimpleAIBrain，可选）
+
+- 身份令牌由调用方作为工具参数 `_brainToken` 传入，不要写入记忆正文或日志。
+- 常见调用：`memory.context`（按任务主题注入上下文）、`memory.search`、`memory.save`、`memory.whoami`。
+- 本工作区未登记时先按 `docs/projects-bridge-guide.md` 与 SimpleAIBrain 的 `enroll` 流程登记。
+
+## 5. 常见错误与下一步
+
+| 错误特征 | 含义 | 下一步 |
+|---|---|---|
+| `No bridge connected` | 没有 WebSocket 桥连接 | 启动 Unity/Godot 并加载 Bridge 组件；再看 `server.status` |
+| `No bridge registered for tool` | 桥在线但没注册该工具 | 看 `bridge.list(detail=true)` 或 `server.status` 确认工具名 |
+| `registered by multiple bridges` | 多个桥同名工具冲突 | 用 `bridge.call` 指定 `target=<bridgeId>` |
+| `evalEnabled=false` | 代码执行类工具被门控 | 确有必要再改 `config.json` 并重启 |
+| `not allowed (allowedTools)` | 工具不在白名单 | 调整 `allowedTools`，支持 `scene.*` 这类前缀通配 |
+| `confirm=true or dryRun=true` | 写操作缺少确认 | 先 `dryRun=true`，再 `confirm=true` |
+| `no connected ... adapter` | 外部 MCP adapter 未连接 | 看 `server.status.adapters`；启动对应引擎与 MCP/Add-on |

@@ -53,6 +53,7 @@ export function getUnrealAssetTools() {
       ...t.inputSchema,
       properties: { ...((t.inputSchema.properties ?? {}) as Record<string, unknown>), adapter: A },
     },
+    annotations: { readOnlyHint: true },
   }));
 }
 

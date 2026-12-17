@@ -11,7 +11,12 @@ const server = new Server(
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
-    { name: 'ping', description: 'Return pong.', inputSchema: { type: 'object', properties: {} } },
+    {
+      name: 'ping',
+      description: 'Return pong.',
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
     {
       name: 'echo',
       description: 'Echo text back.',

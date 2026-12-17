@@ -89,10 +89,14 @@ const TOOLS: UnrealCapabilityTool[] = [
 export function getUnrealCapabilityTools() {
   return TOOLS.map((t) => ({
     ...t,
+    description: t.write
+      ? `${t.description} Write operation: preview with dryRun=true, then execute with confirm=true.`
+      : t.description,
     inputSchema: {
       ...t.inputSchema,
       properties: { ...((t.inputSchema.properties ?? {}) as Record<string, unknown>), adapter: A },
     },
+    annotations: { readOnlyHint: !t.write, ...(t.write ? { destructiveHint: true } : {}) },
   }));
 }
 

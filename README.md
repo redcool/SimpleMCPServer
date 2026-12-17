@@ -20,7 +20,7 @@ Node.js + TypeScript 实现的 MCP 工具网关：向 AI 客户端提供统一�
            │ MCP Streamable HTTP / 兼容 SSE
            ▼
      SimpleMcpServer
-       ├─ 服务端工具：bridge.list / bridge.call / web.search
+       ├─ 服务端工具：server.status / bridge.list / bridge.call / web.search
        ├─ WebSocket        → Unity / Godot Bridge → 编辑器或游戏
        ├─ MCP Client(stdio) → blender-mcp → Blender Add-on
        ├─ MCP Client(HTTP)  → Unreal MCP Toolkit → Unreal Editor（含 unreal5/ 插件）
@@ -91,7 +91,7 @@ http://127.0.0.1:45678/mcp-stream
 
 工具清单以 `tools/list` 为准；以下为当前主要分组：
 
-- **服务端工具**：`bridge.list` / `bridge.call` / `web.search`（多 provider：serper/google/bing/ddg）
+- **服务端工具**：`server.status`（状态与冲突摘要）/ `bridge.list`（默认摘要，`detail=true` 返回完整工具名）/ `bridge.call` / `web.search`（多 provider：serper/google/bing/ddg）
 - **Unity/Godot Bridge 工具**：来自所连接 Bridge 的动态注册（`asset.*`、`scene.*`、`input.*`、`game.*`、`ui.*`、`editor.*` 等，以 Bridge 版本为准）
 - **Blender 内置模板工具**（`evalEnabled` 门控）：`blender.rig.*` / `blender.anim.*` / `blender.mesh.*` / `blender.scene.*` / `blender.body.*` 等，见 [Blender 模板工具](docs/blender-mcp-template-tools.md)
 - **Unreal 工具**（34 个，`unreal.*`，通过外部 Unreal MCP 适配器）：
@@ -119,6 +119,7 @@ http://127.0.0.1:45678/mcp-stream
 - [架构与目录](docs/architecture.md)：模块边界、工具路由与目录约定。
 - [配置与安全](docs/configuration.md)：配置来源、权限边界和限制。
 - [后端接入](docs/integrations.md)：Unity/Godot、Blender、Unreal 与多实例前置条件。
+- [Agent 工作流](docs/agent-workflows.md)：常用工作流、工具 annotations、冲突处理与错误提示；同时作为 MCP resource `simplemcp://docs/agent-workflows` 暴露。
 - [开发与验证](docs/development.md)：命令、测试范围、已知问题和排查。
 - [Blender 工具](docs/blender-mcp-template-tools.md)、[项目与 Bridge 安装](docs/projects-bridge-guide.md)、[Unreal 破碎流水线](docs/unreal-fracture-pipeline.md)、[搜索指南](docsRules/SimpleMCPServer搜索指南.md)。
 - [Agent 协作规则](AGENTS.md)：改动前必读；[会话历史](session_memory.md) 不代表当前运行状态。

@@ -3,10 +3,17 @@
 // 路由范围、evalEnabled、allowedTools 等门控上漂移。传输层只负责把
 // ToolDispatchResult 包装成各自协议的响应，不再重复写工具分支。
 
-import { getCachedConfig } from './config.js';
-import { bridges, toolToBridge, callBridge, callBridgeById } from './bridgeState.js';
+import { getCachedConfig, isToolAllowedByPolicy } from './config.js';
+import {
+  bridges,
+  toolToBridge,
+  bridgesRegisteringTool,
+  findBridgeToolConflicts,
+  callBridge,
+  callBridgeById,
+} from './bridgeState.js';
 import { getBrain, isBrainTool } from './pluginHost.js';
-import { isAdapterTool, isDangerAdapterTool, callAdapterTool } from './mcpAdapter.js';
+import { isAdapterTool, isDangerAdapterTool, callAdapterTool, getAdapterHealth } from './mcpAdapter.js';
 import { isCuratedBlenderTool, runCuratedBlenderTool } from './blender/blenderTools.js';
 import { isCuratedUnrealTool, runCuratedUnrealTool } from './unreal/unrealTools.js';
 import { isUnrealAssetTool, runUnrealAssetTool } from './unreal/unrealAssetTools.js';
@@ -15,6 +22,8 @@ import { runUnrealPipelineTool } from './unreal/unrealPipelineTools.js';
 import { isUnrealFractureTool, runUnrealFractureTool } from './unreal/unrealFractureTools.js';
 import { isUnrealModelTool, runUnrealModelTool } from './unreal/unrealModelTools.js';
 import { searchWeb } from './websearch.js';
+import { getMergedTools } from './tools.js';
+import { SERVER_NAME, getServerVersion } from './version.js';
 
 /** 分发结果：text 为返回给客户端的文本；isError 表示工具级失败（非协议错误）。 */
 export interface ToolDispatchResult {
@@ -22,10 +31,58 @@ export interface ToolDispatchResult {
   isError?: boolean;
 }
 
-/** allowedTools 为空表示不限制；非空则在列表与执行两侧同时生效。 */
+/** allowedTools 为空表示不限制；非空则在列表与执行两侧同时生效，支持前缀通配（如 scene.*）。 */
 export function isToolAllowed(toolName: string): boolean {
-  const allowed = getCachedConfig().allowedTools;
-  return allowed.length === 0 || allowed.includes(toolName);
+  return isToolAllowedByPolicy(toolName, getCachedConfig().allowedTools);
+}
+
+/** 给常见失败附加可操作的下一步提示。 */
+export function errorHint(message: string): string | undefined {
+  if (/registered by multiple bridges/i.test(message)) {
+    return 'Use bridge.call with target=<bridgeId> and method=<toolName> to pick the bridge explicitly.';
+  }
+  if (/No bridge connected/i.test(message)) {
+    return 'Start Unity/Godot with the MCP bridge component, then check server.status or bridge.list.';
+  }
+  if (/No bridge registered for tool/i.test(message)) {
+    return 'Call bridge.list or server.status to see which bridges and tools are connected.';
+  }
+  if (/evalEnabled=false/i.test(message)) {
+    return 'If this operation is intended, set evalEnabled=true in config.json and restart the server.';
+  }
+  if (/not allowed/i.test(message)) {
+    return 'Update allowedTools in config.json (exact names or prefix patterns such as scene.* / blender.rig.*).';
+  }
+  if (/confirm=true or dryRun=true/i.test(message)) {
+    return 'Call with dryRun=true to preview, then repeat with confirm=true to execute.';
+  }
+  if (/no connected .*adapter|adapter down|tool '.*' unavailable|No adapter registered/i.test(message)) {
+    return 'Check server.status adapters; start the engine app and its MCP bridge/add-on, then retry.';
+  }
+  return undefined;
+}
+
+/** 把 JSON 对象结果同时暴露为 MCP structuredContent；非对象 JSON/纯文本返回 undefined。 */
+export function toStructuredContent(text: string): Record<string, unknown> | undefined {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    /* not JSON */
+  }
+  return undefined;
+}
+
+/** 按 limits.maxToolResultChars 截断超大文本结果（0 表示不限制）。 */
+export function applyResultBudget(toolName: string, result: ToolDispatchResult): ToolDispatchResult {
+  const limit = getCachedConfig().limits.maxToolResultChars ?? 0;
+  if (!limit || limit <= 0 || result.text.length <= limit) return result;
+  const total = result.text.length;
+  const suffix = `\n...[${toolName} result truncated: ${total} chars > limits.maxToolResultChars (${limit}); narrow the query or raise the limit]`;
+  const cut = Math.max(0, limit - suffix.length);
+  return { ...result, text: result.text.slice(0, cut) + suffix };
 }
 
 /** Shared server-side web search (used by both the MCP SDK call path and /rpc). */
@@ -73,8 +130,7 @@ async function runUnrealFamilyTool(toolName: string, args: Record<string, unknow
   return runUnrealPipelineTool(toolName, args);
 }
 
-/** 执行一个工具调用。失败一律抛 Error；工具级 isError 用返回值标记。 */
-export async function dispatchTool(
+async function dispatchToolCore(
   toolName: string,
   args: Record<string, unknown>,
   identity: unknown,
@@ -85,26 +141,52 @@ export async function dispatchTool(
     throw new Error(`Tool is not allowed (allowedTools): ${toolName}`);
   }
 
+  // ── Server-side status/management tools ──
+  if (toolName === 'server.status') {
+    const brain = getBrain();
+    const status = {
+      status: 'ok',
+      name: SERVER_NAME,
+      version: getServerVersion(),
+      uptimeSeconds: Math.round(process.uptime()),
+      evalEnabled: cfg.evalEnabled,
+      allowedTools: cfg.allowedTools,
+      toolCount: getMergedTools().length,
+      bridgeCount: bridges.size,
+      bridges: [...bridges.entries()].map(([id, info]) => ({
+        id,
+        clientIp: info.clientIp,
+        clientPort: info.clientPort,
+        toolCount: info.tools.length,
+        connectedForMs: Date.now() - info.connectedAt,
+      })),
+      conflicts: findBridgeToolConflicts(),
+      adapters: getAdapterHealth(),
+      brain: brain ? { loaded: true, name: brain.name, toolCount: brain.getTools().length } : { loaded: false },
+    };
+    return { text: JSON.stringify(status, null, 2) };
+  }
+
+  if (toolName === 'bridge.list') {
+    const detail = args.detail === true;
+    const bridgeList = [...bridges.entries()].map(([id, info]) => ({
+      id,
+      clientIp: info.clientIp,
+      clientPort: info.clientPort,
+      displayName: `${info.clientIp}:${info.clientPort} (${id.slice(0, 8)})`,
+      toolCount: info.tools.length,
+      connectedForMs: Date.now() - info.connectedAt,
+      ...(detail ? { toolNames: info.tools.map((t) => t.name) } : {}),
+    }));
+    return { text: JSON.stringify({ count: bridgeList.length, bridges: bridgeList, conflicts: findBridgeToolConflicts() }, null, 2) };
+  }
+
   // ── ai-brain plugin tools (memory.*) — first in the chain ──
   if (isBrainTool(toolName)) {
     const brain = getBrain();
     if (!brain) throw new Error('ai-brain plugin not loaded');
     const result = await brain.callTool(toolName, args, identity);
     return { text: JSON.stringify(result.content ?? {}), isError: !!result.isError };
-  }
-
-  // ── Server-side tools ──
-  if (toolName === 'bridge.list') {
-    const bridgeList = [...bridges.entries()].map(([id, info]) => ({
-      id,
-      clientIp: info.clientIp,
-      clientPort: info.clientPort,
-      displayName: `${info.clientIp}:${info.clientPort} (${id.slice(0, 8)})`,
-      tools: info.tools.length,
-      toolNames: info.tools.map((t) => t.name),
-      connectedForMs: Date.now() - info.connectedAt,
-    }));
-    return { text: JSON.stringify(bridgeList, null, 2) };
   }
 
   if (toolName === 'bridge.call') {
@@ -149,7 +231,14 @@ export async function dispatchTool(
   }
 
   // ── Bridge-registered tools ──
-  const bridgeId = toolToBridge.get(toolName);
+  const owners = bridgesRegisteringTool(toolName);
+  if (owners.length > 1) {
+    throw new Error(
+      `Tool '${toolName}' is registered by multiple bridges (${owners.join(', ')}) — ` +
+        `use bridge.call with target=<bridgeId> and method='${toolName}' to choose one explicitly`,
+    );
+  }
+  const bridgeId = owners[0] ?? toolToBridge.get(toolName);
   if (!bridgeId) {
     if (bridges.size === 0) throw new Error('No bridge connected');
     throw new Error(
@@ -158,4 +247,14 @@ export async function dispatchTool(
   }
   const result = await callBridge(toolName, args);
   return { text: typeof result === 'string' ? result : JSON.stringify(result) };
+}
+
+/** 执行一个工具调用。失败一律抛 Error；工具级 isError 用返回值标记。 */
+export async function dispatchTool(
+  toolName: string,
+  args: Record<string, unknown>,
+  identity: unknown,
+): Promise<ToolDispatchResult> {
+  const out = await dispatchToolCore(toolName, args, identity);
+  return applyResultBudget(toolName, out);
 }
