@@ -21,6 +21,33 @@ export interface MergedTool {
 
 const SERVER_TOOLS: MergedTool[] = [
   {
+    name: 'tools.catalog',
+    description: 'Compact catalog of callable tools (gateway mode). Filter with prefix/search; detail=true returns inputSchema. Use tools.call to invoke a tool.',
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prefix: { type: 'string', description: 'Tool name prefix, e.g. game or bridge' },
+        search: { type: 'string', description: 'Case-insensitive substring in name/description' },
+        detail: { type: 'boolean', description: 'Include inputSchema (default false)' },
+        limit: { type: 'integer', description: 'Max entries (default 50, max 200)' },
+      },
+    },
+  },
+  {
+    name: 'tools.call',
+    description: 'Invoke any allowed tool by name with an arguments object (gateway meta-tool). Enforces allowedTools/evalEnabled and engine availability.',
+    annotations: { destructiveHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Tool name, e.g. game.get_state or bridge.list' },
+        arguments: { type: 'object', description: 'Tool arguments (default {})' },
+      },
+      required: ['name'],
+    },
+  },
+  {
     name: 'bridge.list',
     description:
       'List connected bridge clients (IP, port, tool count). Pass detail=true to include each bridge\'s full tool names.',

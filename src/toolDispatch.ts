@@ -155,6 +155,62 @@ async function dispatchToolCore(
     throw new Error(`Tool is not allowed (allowedTools): ${toolName}`);
   }
 
+  // ── Gateway meta-tools: merge many tool schemas into tools.call + tools.catalog ──
+  if (toolName === 'tools.call') {
+    const nestedName = typeof args.name === 'string' ? args.name.trim() : '';
+    if (!nestedName) throw new Error("tools.call requires a non-empty 'name'");
+    if (nestedName === 'tools.call') throw new Error('tools.call cannot invoke itself');
+    let nestedArgs: unknown = args.arguments;
+    if (nestedArgs === undefined || nestedArgs === null) nestedArgs = {};
+    if (typeof nestedArgs === 'string') {
+      try { nestedArgs = JSON.parse(nestedArgs); } catch { throw new Error('tools.call arguments must be a JSON object'); }
+    }
+    if (typeof nestedArgs !== 'object' || nestedArgs === null || Array.isArray(nestedArgs)) {
+      throw new Error('tools.call arguments must be an object');
+    }
+    // gateway = unrestricted gateway (still subject to allowedTools/evalEnabled);
+    // other profiles keep their profile restriction for nested calls.
+    const nestedProfile = profileName && profileName !== 'gateway' ? profileName : undefined;
+    return await dispatchTool(nestedName, nestedArgs as Record<string, unknown>, identity, nestedProfile);
+  }
+  if (toolName === 'tools.catalog') {
+    const tools = profileName && profileName !== 'gateway' ? getMergedTools(profileName) : getMergedTools();
+    const prefix = typeof args.prefix === 'string' ? args.prefix.trim().toLowerCase() : '';
+    const search = typeof args.search === 'string' ? args.search.trim().toLowerCase() : '';
+    const detail = args.detail === true;
+    const rawLimit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.floor(args.limit) : 50;
+    const limit = Math.max(1, Math.min(200, rawLimit));
+    let matched = tools;
+    if (prefix) {
+      const p = prefix.endsWith('.') ? prefix : prefix + '.';
+      matched = matched.filter((t) => t.name.toLowerCase() === prefix || t.name.toLowerCase().startsWith(p));
+    }
+    if (search) {
+      matched = matched.filter((t) => t.name.toLowerCase().includes(search) || (t.description || '').toLowerCase().includes(search));
+    }
+    const counts: Record<string, number> = {};
+    for (const t of tools) {
+      const family = t.name.split('.')[0] || 'other';
+      counts[family] = (counts[family] || 0) + 1;
+    }
+    const page = matched.slice(0, limit).map((t) => {
+      if (detail) return { name: t.name, description: t.description, annotations: t.annotations, inputSchema: t.inputSchema };
+      const summary = (t.description || '').replace(/^(\[[^\]]*\]\s*)+/, '').replace(/\s+/g, ' ').trim();
+      return { name: t.name, description: summary.length > 160 ? summary.slice(0, 157) + '...' : summary };
+    });
+    return {
+      text: JSON.stringify({
+        total: tools.length,
+        matched: matched.length,
+        families: counts,
+        ...(prefix ? { prefix } : {}),
+        ...(search ? { search } : {}),
+        tools: page,
+        ...(matched.length > page.length ? { limit, note: 'narrow with prefix/search or raise limit (max 200)' } : {}),
+      }, null, 2),
+    };
+  }
+
   // ── Server-side status/management tools ──
   if (toolName === 'server.status') {
     const brain = getBrain();

@@ -66,6 +66,34 @@ test('toolProfiles 裁剪工具列表并拒绝未授权调用；未知 profile �
   }
 });
 
+test('gateway profile 合并工具：5 个工具经 tools.call/tools.catalog 访问全部工具且不绕过门控', async () => {
+  const cfg = config.getCachedConfig();
+  const oldProfiles = cfg.toolProfiles;
+  try {
+    cfg.toolProfiles = { ...config.BUILTIN_TOOL_PROFILES };
+    const minimal = toolsModule.getMergedTools('gateway').map((t) => t.name).sort();
+    assert.deepEqual(minimal, ['bridge.call', 'bridge.list', 'server.status', 'tools.call', 'tools.catalog']);
+    const catalog = await dispatch.dispatchTool('tools.catalog', { prefix: 'server' }, null, 'gateway');
+    assert.match(catalog.text, /server\.status/);
+    const ok = await dispatch.dispatchTool('tools.call', { name: 'server.status', arguments: {} }, null, 'gateway');
+    assert.match(ok.text, /"status"/);
+    await assert.rejects(
+      () => dispatch.dispatchTool('tools.call', { name: 'tools.call', arguments: { name: 'server.status' } }, null, 'gateway'),
+      /cannot invoke itself/,
+    );
+    const full = toolsModule.getMergedTools('full').map((t) => t.name);
+    assert.ok(full.includes('server.status') && full.includes('bridge.list'));
+    // A non-gateway profile restricts nested calls too (no profile bypass).
+    cfg.toolProfiles = { p: ['server.status', 'tools.call'] };
+    await assert.rejects(
+      () => dispatch.dispatchTool('tools.call', { name: 'bridge.list', arguments: {} }, null, 'p'),
+      /Tool is not allowed by tool profile 'p': bridge\.list/,
+    );
+  } finally {
+    cfg.toolProfiles = oldProfiles;
+  }
+});
+
 test('未连接引擎的专属工具默认从列表隐藏（省上下文），开启 exposeDisconnectedEngineTools 可恢复', async () => {
   const cfg = config.getCachedConfig();
   const oldShow = cfg.exposeDisconnectedEngineTools;

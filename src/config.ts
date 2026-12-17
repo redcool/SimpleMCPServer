@@ -128,11 +128,16 @@ export function isToolAllowedByPolicy(toolName: string, allowedTools: string[]):
 
 /** Built-in tool profiles; config toolProfiles can override/extend them. */
 export const BUILTIN_TOOL_PROFILES: Record<string, string[]> = {
+  // Merged gateway: 5 tools expose every allowed tool via tools.catalog + tools.call.
+  gateway: ['server.status', 'bridge.list', 'bridge.call', 'tools.catalog', 'tools.call'],
   minimal: ['server.*', 'bridge.list', 'bridge.call'],
+  // Escape hatch: list everything (subject to allowedTools/evalEnabled/connection visibility).
+  full: ['*'],
   unity: [
     'server.*', 'bridge.*', 'game.*', 'input.*', 'ui.*', 'ngui.*', 'uitk.*',
     'scene.*', 'scene_view.*', 'camera.*', 'physics.*', 'editor.*', 'asset.*',
-    'audio.*', 'nav.*', 'particle.*', 'playerprefs.*', 'tools.*', 'castle.*',
+    'audio.*', 'nav.*', 'particle.*', 'playerprefs.*', 'castle.*',
+    'tools.list_categories', 'tools.enable', 'tools.disable', 'tools.reset',
   ],
   blender: ['server.*', 'bridge.*', 'blender.*'],
   unreal: ['server.*', 'bridge.*', 'unreal.*'],
