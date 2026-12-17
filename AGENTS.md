@@ -2,7 +2,7 @@
 
 > 开始任务前阅读本文件。凡涉及功能、协议、工具、配置、测试或运行方式的变更，完成后必须更新本文件，并修改“最后更新”。
 >
-> 最后更新：2026-12-17（Agent 使用优化：`allowedTools` 支持 `scene.*` 前缀通配；跨桥同名工具冲突检测/标注/拒绝并要求 `bridge.call`；MCP annotations（readOnlyHint/destructiveHint 等，adapter 透传）与写操作描述统一；错误附 hint、对象 JSON 结果同时给 `structuredContent`；`server.status` 工具、`bridge.list` 默认摘要/`detail=true`、`limits.maxToolResultChars` 可选截断；MCP resources 暴露 `docs/agent-workflows.md` 等；此前 0.0.13.15 统一工具分发/门控/版本来源/集成测试）
+> 最后更新：2026-12-17（帧级游玩：新增 `docs/frame-pilot.md`（Skydive 对比、反应层/思考层分工、帧循环工具与限制）并作为 MCP resource `simplemcp://docs/frame-pilot` 暴露；`errorHint` 为 Bridge disconnected 增加“Play/Edit 切换等待重连后重试”提示；配套桥侧新增 `game.loop.start/stop/status/frames/latest`、`game.hardware.set/state`，默认关闭逐消息日志、后台 WebSocket 接收、稳定 BridgeId、重连 1.5s。此前 Agent 使用优化：`allowedTools` 前缀通配、跨桥冲突检测、工具 annotations、错误 hint + structuredContent、`server.status`、`bridge.list` 摘要/详情、`limits.maxToolResultChars`、MCP resources；0.0.13.15 统一工具分发/门控/版本来源/集成测试）
 
 ## 项目定位
 

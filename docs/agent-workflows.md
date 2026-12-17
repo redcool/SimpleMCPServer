@@ -7,6 +7,7 @@
 1. 调用 `server.status`：一次拿到版本、`evalEnabled`、工具数、已连 bridge、adapter、跨桥工具冲突和记忆插件状态。
 2. 需要完整工具名时调用 `bridge.list`（`detail=true` 才返回长列表）。
 3. 工具调用失败先看返回的 `hint`；常见错误的下一步见文末。
+4. 需要低延迟连续游玩时，用帧循环：`game.loop.start` → `game.loop.frames` / `game.hardware.set`；见 [帧级游玩架构](frame-pilot.md)。
 
 ## 1. Unity / Godot 场景
 

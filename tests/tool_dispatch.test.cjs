@@ -125,5 +125,6 @@ test('errorHint 覆盖常见失败并返回下一步提示', () => {
   assert.match(dispatch.errorHint('Tool is not allowed (allowedTools): x') || '', /allowedTools/);
   assert.match(dispatch.errorHint('Tool x is registered by multiple bridges (a, b)') || '', /bridge\.call/);
   assert.match(dispatch.errorHint('write operation requires confirm=true or dryRun=true') || '', /dryRun=true/);
+  assert.match(dispatch.errorHint('Bridge disconnected: Bridge disconnected') || '', /retry/);
   assert.equal(dispatch.errorHint('something else'), undefined);
 });

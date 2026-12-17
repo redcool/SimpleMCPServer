@@ -41,6 +41,9 @@ export function errorHint(message: string): string | undefined {
   if (/registered by multiple bridges/i.test(message)) {
     return 'Use bridge.call with target=<bridgeId> and method=<toolName> to pick the bridge explicitly.';
   }
+  if (/Bridge disconnected/i.test(message)) {
+    return 'Unity Play/Edit mode transitions or a reconnect may briefly drop the bridge; poll server.status/health until bridgeConnected=true and retry.';
+  }
   if (/No bridge connected/i.test(message)) {
     return 'Start Unity/Godot with the MCP bridge component, then check server.status or bridge.list.';
   }

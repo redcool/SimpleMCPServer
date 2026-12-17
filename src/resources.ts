@@ -51,6 +51,13 @@ const RESOURCES: ResourceDef[] = [
     mimeType: 'text/markdown',
     file: 'docs/configuration.md',
   },
+  {
+    uri: 'simplemcp://docs/frame-pilot',
+    name: '帧级游玩架构（Frame Pilot）',
+    description: 'Skydive 式低延迟游玩：每帧快照、虚拟硬件输入、反应层与思考层分工、已知限制。',
+    mimeType: 'text/markdown',
+    file: 'docs/frame-pilot.md',
+  },
 ];
 
 export function listResourceDefinitions(): Array<{ uri: string; name: string; description: string; mimeType: string }> {
