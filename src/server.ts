@@ -45,7 +45,10 @@ function rejectHttp(res: http.ServerResponse, status: number, message: string): 
 /** Optional tool profile selection: ?profile=name or x-mcp-profile header. */
 function getRequestedProfile(req: http.IncomingMessage, url: URL): string | undefined {
   const h = req.headers['x-mcp-profile'];
-  const raw = (typeof h === 'string' ? h : Array.isArray(h) ? h[0] : undefined) ?? url.searchParams.get('profile') ?? undefined;
+  const raw = (typeof h === 'string' ? h : Array.isArray(h) ? h[0] : undefined)
+    ?? url.searchParams.get('profile')
+    ?? getCachedConfig().defaultToolProfile
+    ?? undefined;
   if (!raw) return undefined;
   const name = raw.trim();
   return name.length > 0 && name.length <= 64 ? name : undefined;
@@ -494,7 +497,6 @@ export async function main(): Promise<void> {
 
   async function handleHttpRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url!, `http://${req.headers.host || 'localhost'}`);
-    const cfg = getCachedConfig();
     const protectedPath = ['/sse', '/mcp', '/mcp-stream', '/rpc', '/health'].includes(url.pathname);
     if (protectedPath && (!isIpAllowed(req.socket.remoteAddress) || !isAuthorized(req.headers))) { rejectHttp(res, 401, 'Unauthorized'); return; }
 

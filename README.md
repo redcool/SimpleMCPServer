@@ -102,7 +102,7 @@ http://127.0.0.1:45678/mcp-stream
   - Pipeline：`unreal.pipeline.validate` / `compare_manifest` / `smoke_test` / `snapshot`
   - Fracture：`unreal.fracture.export_meshes` / `export_vat` / `export_alembic` / `export_skeletal` / `manifest` / `validate`
   - Unreal 写操作统一要求 `confirm=true` 或 `dryRun=true`，且受 `evalEnabled` / `allowedTools` 门控
-- 可选 `toolProfiles` 命名工具子集：请求带 `?profile=<name>` 或 `x-mcp-profile: <name>` 裁剪 `tools/list` 并门控调用；内置 `minimal`/`unity`/`blender`/`unreal`/`memory` 预设，可在 config 覆盖/扩展（hub 瘦身，见 docs/configuration.md）
+- 可选 `toolProfiles` 命名工具子集：请求带 `?profile=<name>` 或 `x-mcp-profile: <name>` 裁剪 `tools/list` 并门控调用；内置 `minimal`/`unity`/`blender`/`unreal`/`memory` 预设，可在 config 覆盖/扩展；`defaultToolProfile` 可把默认上下文永久瘦身（hub 瘦身，见 docs/configuration.md）
 - 引擎专属工具按连接状态精简：默认只列出已连接 Blender/Unreal adapter 对应的 curated/业务工具（Unreal 三个诊断工具始终保留）；`exposeDisconnectedEngineTools=true` 可恢复完整列表
 
 ### Unreal 接入说明

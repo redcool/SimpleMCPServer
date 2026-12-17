@@ -166,6 +166,7 @@ async function dispatchToolCore(
       evalEnabled: cfg.evalEnabled,
       allowedTools: cfg.allowedTools,
       toolProfiles: Object.keys(cfg.toolProfiles ?? {}),
+      defaultToolProfile: cfg.defaultToolProfile || '',
       toolCount: getMergedTools().length,
       bridgeCount: bridges.size,
       bridges: [...bridges.entries()].map(([id, info]) => ({

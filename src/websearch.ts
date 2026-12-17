@@ -108,11 +108,6 @@ function isCjk(q: string): boolean {
   return /[\u4e00-\u9fff]/.test(q);
 }
 
-/** Locale for a query: configured region for CJK, en-US otherwise. */
-function localeFor(q: string): string {
-  return isCjk(q) ? getCachedConfig().webSearch.region : 'en-US';
-}
-
 // ── Providers ──
 
 async function searchDdgHtml(q: string, timeoutMs: number): Promise<WebSearchResult[]> {

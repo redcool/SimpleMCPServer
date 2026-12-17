@@ -9,6 +9,7 @@
     "allowedTools": [],
   "toolProfiles": {},
   "exposeDisconnectedEngineTools": false,
+  "defaultToolProfile": "",
     "limits": {
         "maxBodyBytes": 1048576,
         "maxUploadBytes": 536870912,

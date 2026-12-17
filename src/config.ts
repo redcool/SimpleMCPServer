@@ -86,6 +86,8 @@ export interface AppConfig {
   toolProfiles: Record<string, string[]>;
   /** Keep curated Blender/Unreal tools listed even when their adapter is not connected. Default false (slimmer tool list). */
   exposeDisconnectedEngineTools: boolean;
+  /** Optional profile name used when a request has no ?profile= / x-mcp-profile. Empty = full tool list. */
+  defaultToolProfile: string;
   /** Resource limits for untrusted requests. */
   limits: { maxBodyBytes: number; maxUploadBytes: number; maxPromptChars: number; maxContextBytes: number; maxAiConcurrent: number; maxToolArgsBytes: number; maxToolResultChars?: number };
   llm: LLMConfig;
@@ -165,6 +167,7 @@ export function loadAppConfig(): AppConfig {
     allowedTools: [],
     toolProfiles: { ...BUILTIN_TOOL_PROFILES },
     exposeDisconnectedEngineTools: false,
+    defaultToolProfile: '',
     limits: { maxBodyBytes: 1024 * 1024, maxUploadBytes: 512 * 1024 * 1024, maxPromptChars: 32_000, maxContextBytes: 256 * 1024, maxAiConcurrent: 4, maxToolArgsBytes: 256 * 1024, maxToolResultChars: 0 },
     llm: {
       enabled: false,
@@ -215,6 +218,7 @@ export function loadAppConfig(): AppConfig {
         : [],
       toolProfiles: { ...BUILTIN_TOOL_PROFILES, ...sanitizeToolProfiles(raw.toolProfiles) },
       exposeDisconnectedEngineTools: raw.exposeDisconnectedEngineTools === true,
+      defaultToolProfile: typeof raw.defaultToolProfile === 'string' ? raw.defaultToolProfile.trim().slice(0, 64) : '',
       authToken: typeof raw.authToken === 'string' ? raw.authToken : '',
       webSearch: {
         ...defaults.webSearch,
