@@ -132,6 +132,7 @@ before(async () => {
     authToken: '',
     allowedTools: [],
     toolProfiles: { slim: ['bridge.list', 'server.status'] },
+    exposeDisconnectedEngineTools: true,
     limits: {
       maxBodyBytes: 1048576,
       maxUploadBytes: 1048576,

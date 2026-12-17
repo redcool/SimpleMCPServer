@@ -66,6 +66,24 @@ test('toolProfiles 裁剪工具列表并拒绝未授权调用；未知 profile �
   }
 });
 
+test('未连接引擎的专属工具默认从列表隐藏（省上下文），开启 exposeDisconnectedEngineTools 可恢复', async () => {
+  const cfg = config.getCachedConfig();
+  const oldShow = cfg.exposeDisconnectedEngineTools;
+  try {
+    cfg.exposeDisconnectedEngineTools = false;
+    const names = toolsModule.getMergedTools().map((t) => t.name);
+    assert.ok(names.includes('unreal.health'), 'diagnostic Unreal tool stays visible');
+    assert.ok(!names.includes('unreal.model.create_primitive'), 'operational Unreal tool hidden without adapter');
+    assert.ok(!names.includes('blender.rig.validate'), 'curated Blender tools hidden without adapter');
+    cfg.exposeDisconnectedEngineTools = true;
+    const restored = toolsModule.getMergedTools().map((t) => t.name);
+    assert.ok(restored.includes('unreal.model.create_primitive'));
+    assert.ok(restored.includes('blender.rig.validate'));
+  } finally {
+    cfg.exposeDisconnectedEngineTools = oldShow;
+  }
+});
+
 test('evalEnabled=false 时 dispatchTool 拒绝 editor.eval，且不会向 bridge 发送请求', async () => {
   const cfg = config.getCachedConfig();
   const oldEval = cfg.evalEnabled;

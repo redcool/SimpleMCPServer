@@ -8,6 +8,7 @@
     "authToken": "",
     "allowedTools": [],
   "toolProfiles": {},
+  "exposeDisconnectedEngineTools": false,
     "limits": {
         "maxBodyBytes": 1048576,
         "maxUploadBytes": 536870912,

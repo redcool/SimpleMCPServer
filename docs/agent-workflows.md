@@ -8,7 +8,7 @@
 2. 需要完整工具名时调用 `bridge.list`（`detail=true` 才返回长列表）。
 3. 工具调用失败先看返回的 `hint`；常见错误的下一步见文末。
 4. 需要低延迟连续游玩时，用帧循环 + 桥侧攻略：`game.loop.start` → `game.loop.digest`（事件/UI/信号摘要）→ LLM 写 JSON 攻略并 `game.skill.save`/`run` → 桥帧循环执行 `game.skill.*`；见 [帧级游玩架构](frame-pilot.md)。攻略保存在 Unity 工程根目录 `AgentStrategies/`（与 Assets 同级）。
-5. 工具太多时可在请求上加 `?profile=<name>` 或请求头 `x-mcp-profile: <name>` 只暴露所需子集；内置预设 `minimal` / `unity` / `blender` / `unreal` / `memory`，也可在 `config.json` 的 `toolProfiles` 自定义/覆盖。
+5. 工具太多时可在请求上加 `?profile=<name>` 或请求头 `x-mcp-profile: <name>` 只暴露所需子集；内置预设 `minimal` / `unity` / `blender` / `unreal` / `memory`，也可在 `config.json` 的 `toolProfiles` 自定义/覆盖。未连接的 Blender/Unreal 业务工具默认不列出（`exposeDisconnectedEngineTools=true` 可恢复）。
 
 ## 1. Unity / Godot 场景
 

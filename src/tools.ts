@@ -96,7 +96,17 @@ export function getMergedTools(profileName?: string): MergedTool[] {
   }
   // External MCP adapter tools (e.g. blender.*) — before bridge tools so the
   // prefix namespace wins over any bridge tool with a colliding name.
-  for (const tool of [...getAdapterTools(), ...getUnrealTools(), ...getUnrealAssetTools(), ...getUnrealCapabilityTools(), ...getUnrealPipelineTools(), ...getUnrealFractureTools(), ...getUnrealModelTools()]) {
+  const adapterTools = getAdapterTools();
+  const adapterPrefixes = [...new Set(adapterTools.map((t) => (t.name.split('.')[0] || '').toLowerCase()))];
+  const hasBlenderProvider = adapterPrefixes.some((p) => p.startsWith('blender'));
+  const hasUnrealProvider = adapterPrefixes.some((p) => p.startsWith('unreal'));
+  const showDisconnected = cfg.exposeDisconnectedEngineTools;
+  // Unreal diagnostics stay visible so agents can probe a down adapter; operational
+  // Unreal/curated Blender tools only appear once their provider is connected.
+  const unrealAlways = new Set(['unreal.health', 'unreal.capabilities', 'unreal.project.info']);
+  const unrealTools = [...getUnrealTools(), ...getUnrealAssetTools(), ...getUnrealCapabilityTools(), ...getUnrealPipelineTools(), ...getUnrealFractureTools(), ...getUnrealModelTools()]
+    .filter((t) => showDisconnected || hasUnrealProvider || unrealAlways.has(t.name));
+  for (const tool of [...adapterTools, ...unrealTools]) {
     // Code-execution tools hide from listings while evalEnabled=false
     if (!cfg.evalEnabled && isDangerAdapterTool(tool.name)) continue;
     if (!isAllowed(tool.name)) continue;
@@ -106,7 +116,7 @@ export function getMergedTools(profileName?: string): MergedTool[] {
     }
   }
   // Curated Blender template, advanced, manifest and walk tools share one schema/router.
-  if (cfg.evalEnabled) {
+  if (cfg.evalEnabled && (showDisconnected || hasBlenderProvider)) {
     for (const tool of getCuratedBlenderTools()) {
       if (!isAllowed(tool.name) || seen.has(tool.name)) continue;
       seen.add(tool.name);
