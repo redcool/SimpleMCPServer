@@ -6,7 +6,6 @@ import { getCachedConfig, isIpAllowed } from './config.js';
 import { log } from './logger.js';
 import { bridges } from './bridgeState.js';
 
-const MAX_AB_SIZE = 512 * 1024 * 1024; // 512MB — streamed AssetBundle upload/download (NOT buffered like JSON routes)
 // ── AssetBundle cache & phone-reachable host helper ──
 // The server doubles as the AB relay: Editor builds+uploads via POST /ab,
 // the runtime bridge (e.g. Android phone) downloads via GET /ab/<file>.
@@ -159,16 +158,17 @@ export async function handleABRequest(req: http.IncomingMessage, res: http.Serve
 
         const filePath = join(abDir, name);
         const out = createWriteStream(filePath);
+        const uploadLimit = getCachedConfig().limits.maxUploadBytes;
         let received = 0, aborted = false;
         req.on('data', (chunk: Buffer) => {
           received += chunk.length;
-          if (received > getCachedConfig().limits.maxUploadBytes) {
+          if (received > uploadLimit) {
             aborted = true;
             try { out.destroy(); } catch {}
             try { unlinkSync(filePath); } catch {}
             if (!res.headersSent) {
               res.writeHead(413, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ error: 'AssetBundle too large (limit ' + MAX_AB_SIZE + ' bytes)' }));
+              res.end(JSON.stringify({ error: 'AssetBundle too large (limit ' + uploadLimit + ' bytes)' }));
             }
           }
         });

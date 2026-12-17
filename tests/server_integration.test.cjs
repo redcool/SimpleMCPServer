@@ -1,0 +1,264 @@
+'use strict';
+// HTTP 集成回归：真启动 dst/index.js（子进程）＋假 external MCP adapter（stdio）＋假 Unity Bridge（ws）。
+// 验证 /rpc 与 MCP 两条路径共用同一分发器：adapter 工具可达、evalEnabled 门控一致、
+// 写操作/危险工具被拒、bridge 工具路由一致。
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const WebSocket = require('ws');
+
+const ROOT = path.resolve(__dirname, '..');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let child, baseUrl, tmpDir, port, logs = '';
+let bridgeWs, sessionId;
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+  });
+}
+
+function parseMcp(text) {
+  if (!text) return null;
+  const data = text
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith('data:'))
+    .map((l) => l.slice(5).trim())
+    .filter(Boolean);
+  for (const d of data.reverse()) {
+    try { return JSON.parse(d); } catch { /* try previous */ }
+  }
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+async function rpc(method, params) {
+  const res = await fetch(baseUrl + '/rpc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  return res.json();
+}
+
+async function rpcCall(name, args = {}) {
+  return rpc('tools/call', { name, arguments: args });
+}
+
+async function rpcList() {
+  return rpc('tools/list');
+}
+
+async function health() {
+  const res = await fetch(baseUrl + '/health');
+  return res.json();
+}
+
+async function waitFor(fn, timeoutMs = 20000, label = 'condition') {
+  const deadline = Date.now() + timeoutMs;
+  let lastErr;
+  while (Date.now() < deadline) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch (e) {
+      lastErr = e;
+    }
+    await sleep(100);
+  }
+  throw new Error('timeout waiting for ' + label + (lastErr ? ' (' + lastErr.message + ')' : '') + '\n--- server log ---\n' + logs.slice(-4000));
+}
+
+async function mcpPost(body, extraHeaders = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json, text/event-stream',
+    ...extraHeaders,
+  };
+  if (sessionId) headers['mcp-session-id'] = sessionId;
+  const res = await fetch(baseUrl + '/mcp-stream', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+  const sid = res.headers.get('mcp-session-id');
+  if (sid) sessionId = sid;
+  const text = await res.text();
+  return { status: res.status, body: parseMcp(text) };
+}
+
+before(async () => {
+  port = await getFreePort();
+  baseUrl = `http://127.0.0.1:${port}`;
+  tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'smcp-it-'));
+  const config = {
+    ip: '127.0.0.1',
+    port,
+    encryption: false,
+    encryptionKey: '',
+    evalEnabled: false,
+    allowedIps: ['127.0.0.1', '::1'],
+    authToken: '',
+    allowedTools: [],
+    limits: {
+      maxBodyBytes: 1048576,
+      maxUploadBytes: 1048576,
+      maxPromptChars: 32000,
+      maxContextBytes: 262144,
+      maxAiConcurrent: 4,
+      maxToolArgsBytes: 262144,
+    },
+    llm: {
+      enabled: false,
+      provider: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: '',
+      model: 'gpt-4o',
+      temperature: 0.7,
+      maxTokens: 1024,
+    },
+    mcpServers: [
+      {
+        name: 'fake',
+        command: process.execPath,
+        args: [path.join(ROOT, 'tests', 'fake_mcp_adapter.mjs')],
+        toolsPrefix: 'fake',
+        enabled: true,
+      },
+    ],
+    webSearch: {
+      order: [],
+      region: 'zh-CN',
+      serper: { apiKey: '' },
+      google: { apiKey: '', cx: '' },
+      providerTimeoutMs: 1000,
+      cooldownMs: 1000,
+    },
+    abCacheDir: path.join(tmpDir, 'ab-cache'),
+  };
+  const configPath = path.join(tmpDir, 'config.json');
+  await fsp.writeFile(configPath, JSON.stringify(config, null, 2), 'utf8');
+
+  child = spawn(process.execPath, [path.join(ROOT, 'dist', 'index.js')], {
+    cwd: ROOT,
+    env: { ...process.env, SIMPLE_MCP_CONFIG: configPath },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (d) => { logs += String(d); });
+  child.stderr.on('data', (d) => { logs += String(d); });
+  child.on('exit', (code) => { logs += `\n[child exited ${code}]`; });
+
+  await waitFor(async () => {
+    const h = await health();
+    return h.status === 'ok' && h.adapters.some((a) => a.name === 'fake' && a.enabled);
+  }, 25000, 'server + fake adapter ready');
+
+  // 假 Unity Bridge：注册两个工具（editor.eval 用于验证门控，custom.one 用于路由）
+  bridgeWs = new WebSocket(`ws://127.0.0.1:${port}`);
+  bridgeWs.on('message', (raw) => {
+    let msg;
+    try { msg = JSON.parse(String(raw)); } catch { return; }
+    if (msg && msg.id && msg.method) {
+      let params = {};
+      try { params = JSON.parse(msg.paramsJson || '{}'); } catch { /* ignore */ }
+      bridgeWs.send(JSON.stringify({ id: msg.id, result: { method: msg.method, params } }));
+    }
+  });
+  await new Promise((resolve, reject) => {
+    bridgeWs.once('open', resolve);
+    bridgeWs.once('error', reject);
+  });
+  bridgeWs.send(JSON.stringify({
+    type: 'register_tools',
+    bridgeId: 'test-bridge',
+    tools: [
+      { name: 'editor.eval', description: 'eval fixture', inputSchema: { type: 'object' } },
+      { name: 'custom.one', description: 'custom fixture', inputSchema: { type: 'object' } },
+    ],
+  }));
+  await waitFor(async () => (await health()).bridgeConnected === true, 10000, 'fake bridge registered');
+});
+
+after(async () => {
+  try { if (bridgeWs) bridgeWs.close(); } catch { /* ignore */ }
+  try { if (child) child.kill(); } catch { /* ignore */ }
+  // 给子进程一个退出窗口，随后清理临时目录
+  await sleep(300);
+  try { await fsp.rm(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
+});
+
+test('/health 报告 adapter、streamSessions，且配置从 SIMPLE_MCP_CONFIG 读取', async () => {
+  const h = await health();
+  assert.equal(h.status, 'ok');
+  assert.equal(typeof h.streamSessions, 'number');
+  const fake = h.adapters.find((a) => a.name === 'fake');
+  assert.ok(fake && fake.enabled, 'fake adapter connected');
+  assert.equal(fake.toolCount, 3);
+});
+
+test('/rpc tools/list 隐藏危险工具与 editor.eval；/rpc 能调用 adapter 原始工具（修复路由漂移）', async () => {
+  const list = await rpcList();
+  const names = list.result.tools.map((t) => t.name);
+  assert.ok(names.includes('fake.ping'));
+  assert.ok(names.includes('fake.echo'));
+  assert.ok(names.includes('custom.one'));
+  assert.ok(!names.includes('fake.execute_code'), 'danger adapter tool hidden when evalEnabled=false');
+  assert.ok(!names.includes('editor.eval'), 'editor.eval hidden when evalEnabled=false');
+
+  const ping = await rpcCall('fake.ping');
+  assert.equal(ping.result?.content?.[0]?.text, 'pong', '/rpc routes adapter tool');
+  const echo = await rpcCall('fake.echo', { text: '你好' });
+  assert.equal(echo.result?.content?.[0]?.text, '你好');
+});
+
+test('/rpc 与 MCP 使用同一分发器：list 一致、工具调用一致、evalEnabled 门控一致', async () => {
+  const rpcNames = (await rpcList()).result.tools.map((t) => t.name).sort();
+
+  const init = await mcpPost({
+    jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'integration-test', version: '1.0.0' } },
+  });
+  assert.equal(init.status, 200);
+  assert.ok(sessionId, 'streamable session initialized');
+  await mcpPost({ jsonrpc: '2.0', method: 'notifications/initialized' });
+
+  const mcpList = await mcpPost({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  const mcpNames = mcpList.body.result.tools.map((t) => t.name).sort();
+  assert.deepEqual(mcpNames, rpcNames, 'MCP and /rpc expose the same tool list');
+
+  // 1) adapter 工具：两条路径都可达
+  const mcpPing = await mcpPost({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'fake.ping', arguments: {} } });
+  assert.equal(mcpPing.body.result.content[0].text, 'pong');
+
+  // 2) bridge 自定义工具：两条路径都可达
+  const rpcCustom = await rpcCall('custom.one', { a: 1 });
+  assert.equal(rpcCustom.result.content[0].text, '{"method":"custom.one","params":{"a":1}}');
+  const mcpCustom = await mcpPost({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'custom.one', arguments: { a: 2 } } });
+  assert.equal(mcpCustom.body.result.content[0].text, '{"method":"custom.one","params":{"a":2}}');
+
+  // 3) /rpc 直接调用 editor.eval 与 bridge.call('editor.eval') 都被 evalEnabled 拒绝
+  const rpcEval = await rpcCall('editor.eval', { code: '1+1' });
+  assert.match(rpcEval.error?.message || '', /editor\.eval is disabled \(evalEnabled=false\)/);
+  const rpcBridgeCall = await rpcCall('bridge.call', { target: 'test-bridge', method: 'editor.eval' });
+  assert.match(rpcBridgeCall.error?.message || '', /editor\.eval is disabled \(evalEnabled=false\)/);
+
+  // 4) MCP 路径也对 editor.eval / 危险 adapter 工具拒绝
+  const mcpEval = await mcpPost({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'editor.eval', arguments: {} } });
+  assert.equal(mcpEval.body.result.isError, true);
+  assert.match(mcpEval.body.result.content[0].text, /editor\.eval is disabled/);
+  const rpcDanger = await rpcCall('fake.execute_code');
+  assert.match(rpcDanger.error?.message || '', /code-execution tool is disabled \(evalEnabled=false\)/);
+  const mcpDanger = await mcpPost({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'fake.execute_code', arguments: {} } });
+  assert.equal(mcpDanger.body.result.isError, true);
+  assert.match(mcpDanger.body.result.content[0].text, /code-execution tool is disabled/);
+});

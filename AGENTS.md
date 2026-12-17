@@ -2,7 +2,7 @@
 
 > 开始任务前阅读本文件。凡涉及功能、协议、工具、配置、测试或运行方式的变更，完成后必须更新本文件，并修改“最后更新”。
 >
-> 最后更新：2026-10-22（Unity 桥目录重命名为 `SimpleMCPBridge_Unity`（与远程仓库名一致）：同步更新 TestAIMcpPrj/Packages/manifest.json 的 file: 路径、AGENTS/README/architecture/projects-bridge-guide/types.ts；clone 命令不再需要指定目录名；enroll.mjs 三处瑕疵经复核已由 SimpleAIBrain 侧修复）
+> 最后更新：2026-12-17（统一工具分发 `src/toolDispatch.ts`：MCP 与 `/rpc` 共用路由/门控，修复 `/rpc` 可绕过 `evalEnabled` 调用 `editor.eval` 及 adapter/unreal 工具不可达；`allowedTools` 执行侧生效；`src/version.ts` 单一版本来源；`SIMPLE_MCP_CONFIG` 与相对 `aiBrain.path`；补 HTTP 集成测试；文档与模板同步）
 
 ## 项目定位
 
@@ -67,8 +67,17 @@ npm start
 
 | 文件 | 职责 |
 |---|---|
-| `src/server.ts` | HTTP/WebSocket/MCP/RPC、路由、安全门控、健康检查 |
+| `src/server.ts` | HTTP/WebSocket/MCP/RPC 传输、入口路由、健康检查、启动与退出 |
+| `src/toolDispatch.ts` | 统一工具分发：MCP 与 /rpc 共用；集中执行 allowedTools、evalEnabled 门控和工具路由 |
+| `src/version.ts` | 版本单一来源：从 package.json 读取 server 名称和版本 |
+| `src/index.ts` | 薄引导入口，调用 `server.main()` |
 | `src/tools.ts` | 合并 Bridge、Adapter、Server 和 `src/blender/` 工具 |
+| `src/llm.ts` | LLM 请求转发、渠道链与回退 |
+| `src/websearch.ts` | `web.search` 多 provider 搜索 |
+| `src/pluginHost.ts` | ai-brain 插件宿主（相对路径解析、优雅降级） |
+| `src/ab.ts` | AssetBundle 上传/下载中转 |
+| `src/crypto.ts` | Bridge 载荷加密 |
+| `src/logger.ts` | 日志输出 |
 | `src/mcpAdapter.ts` | 外部 MCP 子进程、调用、重连、health |
 | `src/blender/blenderAdapter.ts` | Blender 代码执行的 adapter 选择、多实例路由和结果文本封装 |
 | `src/blender/blenderActionCompat.ts` | Blender 旧式与 layered Action 曲线读取兼容 helper |
@@ -79,7 +88,13 @@ npm start
 | `src/config.ts` | 配置、认证、IP、limits |
 | `src/bridgeState.ts` | Bridge 状态、路由、pending 请求 |
 | `src/unreal/` | Unreal MCP 路由、只读能力、资产/job、Level/Actor/材质/动画、pipeline、fracture 方案 C 工具 |
-| `tests/regression.test.cjs` | Server 安全和协议回归测试 |
+| `tests/regression.test.cjs` | Server 安全和协议回归测试（含 authToken） |
+| `tests/tool_dispatch.test.cjs` | 分发层单元回归（allowedTools、evalEnabled、版本来源） |
+| `tests/server_integration.test.cjs` | 子进程 hub + 假 adapter + 假 bridge 的 HTTP 集成回归（MCP 与 /rpc 一致性） |
+| `tests/llm_chunk.test.cjs` | LLM 响应分块 UTF-8 解码回归 |
+| `tests/llm_fallback.test.cjs` | LLM 渠道回退链回归 |
+| `tests/m01_brain_host.test.cjs` | ai-brain 插件加载与降级回归 |
+| `tests/unreal_adapter.test.cjs` | Unreal 适配器路由与门控静态回归 |
 | `tests/blender_pipeline.test.cjs` | Blender 工具源码静态测试 |
 | `tests/blender_adapter.test.cjs` | Blender adapter 路由和 schema 静态回归 |
 | `tests/blender_adapter_behavior.test.cjs` | Blender adapter 选择和 MCP/RPC 结果行为回归 |

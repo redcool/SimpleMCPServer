@@ -5,6 +5,7 @@
 ```text
 AI client --MCP Streamable HTTP/SSE--> server.ts
                                       ├─ tools.ts：合并工具清单
+                                      ├─ toolDispatch.ts：MCP 与 /rpc 共用的唯一工具分发与门控层
                                       ├─ bridgeState.ts：Bridge 状态、路由、pending 请求
                                       ├─ mcpAdapter.ts：外部 MCP 子进程/HTTP（stdio 或 streamable-http）
                                       ├─ src/blender/：Blender adapter、模板、高级、manifest、walk 和 Action 兼容层
@@ -19,15 +20,19 @@ Unity/Godot Bridge --WebSocket----------------^
 
 ## 工具合并与路由
 
-`getMergedTools()` 按服务端工具、adapter、内置 Blender 工具、Bridge 工具合并，并按名字去重；adapter 命名空间优先。`allowedTools` 过滤暴露清单。Bridge 使用最后注册目标路由；具体 Bridge 工具数量取决于连接的 Bridge。
+`getMergedTools()` 按服务端工具、adapter、内置 Blender 工具、Bridge 工具合并，并按名字去重；adapter 命名空间优先。`allowedTools` 过滤暴露清单，并在 `dispatchTool()` 执行时再次校验（非空时生效，精确匹配）。Bridge 使用最后注册目标路由；具体 Bridge 工具数量取决于连接的 Bridge。
 
-`evalEnabled=false` 同时隐藏并拒绝 `editor.eval`、危险 adapter 工具和内置 Blender 代码执行工具。不要把“列表隐藏”当作唯一安全边界；调用路径也执行检查。
+MCP 路径（`/mcp-stream`、`/sse`）与 `/rpc` 都只调用 `dispatchTool()`，因此工具范围、`evalEnabled` 和 `allowedTools` 门控一致。`version.ts` 从 `package.json` 读取版本，供 `serverInfo`、`/rpc initialize`、brain 上下文和外部 MCP client 使用。
+
+`evalEnabled=false` 同时隐藏并拒绝 `editor.eval`、危险 adapter 工具和内置 Blender 代码执行工具。不要把“列表隐藏”当作唯一安全边界；`dispatchTool()` 在调用路径也执行检查。
 
 ## 目录约定
 
 | 路径 | 用途 |
 |---|---|
 | `src/` | TypeScript 运行时源码 |
+| `src/toolDispatch.ts` | 统一工具分发：MCP 与 /rpc 共用；集中处理路由、evalEnabled、allowedTools 和错误 |
+| `src/version.ts` | 版本单一来源：从 package.json 读取版本与 server 名称 |
 | `src/pluginHost.ts` | ai-brain 插件宿主：动态加载 `../SimpleAIBrain/dist/index.js`，注册 `memory.*`、`/brain/*` 路由与工具事件；加载失败优雅降级 |
 | `src/unreal/` | Unreal 适配器工具契约（health/capability/asset/pipeline/fracture/model）与统一 Python dispatcher 路由 |
 | `unreal5/` | Unreal 侧源码：`MCPUnrealBridge` C++ 插件、Python fallback、构建/同步脚本；UE 工程引用此目录 |

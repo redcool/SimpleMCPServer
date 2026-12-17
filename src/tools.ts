@@ -32,7 +32,7 @@ const SERVER_TOOLS: Array<{ name: string; description: string; inputSchema: Reco
   },
   {
     name: 'web.search',
-    description: 'Search the web (DuckDuckGo, no API key required) and return titles, URLs and snippets',
+    description: 'Search the web and return titles, URLs and snippets. Providers are configured server-side (serper/google/bing/duckduckgo).',
     inputSchema: {
       type: 'object',
       properties: {

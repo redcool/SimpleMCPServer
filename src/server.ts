@@ -6,10 +6,10 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { getBrain, isBrainTool, popBrainToken, resolveBrainIdentity, withBrainEvent, initBrain, handleBrainRoute, shutdownBrain } from './pluginHost.js';
+import { popBrainToken, resolveBrainIdentity, withBrainEvent, initBrain, handleBrainRoute, shutdownBrain } from './pluginHost.js';
 import { WebSocketServer, WebSocket } from 'ws';
 import { log } from './logger.js';
-import { getCachedConfig, loadAppConfig, isIpAllowed, isAuthorized, reloadConfig } from './config.js';
+import { getCachedConfig, isIpAllowed, isAuthorized, reloadConfig } from './config.js';
 import { isEncryptionEnabled, encryptPayload, decryptPayload } from './crypto.js';
 import { callLLM, AIRequestMessage } from './llm.js';
 import {
@@ -23,23 +23,16 @@ import {
   playModeState,
   rejectPendingForBridge,
   callBridgeById,
-  callBridge,
   setUnityCompiling,
   setPlayModeState,
 } from './bridgeState.js';
 import { getMergedTools } from './tools.js';
-import { searchWeb, getSearchProviderSummary } from './websearch.js';
-import { isCuratedBlenderTool, callCuratedBlenderMcp, callCuratedBlenderRpc } from './blender/blenderTools.js';
-import { isCuratedUnrealTool, runCuratedUnrealTool } from './unreal/unrealTools.js';
-import { isUnrealAssetTool, runUnrealAssetTool } from './unreal/unrealAssetTools.js';
-import { runUnrealCapabilityTool } from './unreal/unrealCapabilityTools.js';
-import { runUnrealPipelineTool } from './unreal/unrealPipelineTools.js';
-import { isUnrealFractureTool, runUnrealFractureTool } from './unreal/unrealFractureTools.js';
-import { isUnrealModelTool, runUnrealModelTool } from './unreal/unrealModelTools.js';
+import { getSearchProviderSummary } from './websearch.js';
 import { handleABRequest } from './ab.js';
-import { startAdapters, stopAdapters, isAdapterTool, isDangerAdapterTool, callAdapterTool, getAdapterHealth } from './mcpAdapter.js';
+import { startAdapters, stopAdapters, getAdapterHealth } from './mcpAdapter.js';
+import { dispatchTool } from './toolDispatch.js';
+import { SERVER_NAME, getServerVersion } from './version.js';
 
-const MAX_BODY_SIZE = 1024 * 1024; // legacy fallback
 let activeAIRequests = 0;
 function rejectHttp(res: http.ServerResponse, status: number, message: string): void { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ error: message })); }
 
@@ -58,33 +51,18 @@ const retryQueue: Array<{
   bridgeId: string;
 }> = [];
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
-// Shared server-side web search (used by both the MCP SDK call path and /rpc).
-async function webSearchToolText(args: Record<string, unknown>): Promise<string> {
-  const query = String(args.query ?? '').trim();
-  if (!query) throw new Error('Missing required argument: query');
-  const max = Math.min(Math.max(Number.parseInt(String(args.maxResults ?? '5'), 10) || 5, 1), 10);
-  // Overall guard on top of the per-provider timeouts (provider chain, see config.webSearch).
-  const results = await Promise.race([
-    searchWeb(query, max),
-    new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('web search timed out (25s)')), 25_000);
-    }),
-  ]);
-  return JSON.stringify(results, null, 2);
-}
-
 export async function main(): Promise<void> {
   const appCfg = reloadConfig();
 
   // ── ai-brain 插件(M01 §3 #1):配置驱动加载;失败只降级 ──
-  await initBrain('0.0.12');
+  await initBrain(getServerVersion());
 
   // ── MCP Server factory: one instance per connected transport ──
   // The MCP SDK allows ONE transport per Protocol instance, so each session
   // (SSE or Streamable HTTP) gets its own Server; shared state stays module-level.
   function createMcpServer(): Server {
     const server = new Server(
-      { name: 'unity-mcp-server', version: '0.1.0' },
+      { name: SERVER_NAME, version: getServerVersion() },
       { capabilities: { tools: {} } },
     );
 
@@ -93,147 +71,24 @@ export async function main(): Promise<void> {
     return { tools: getMergedTools() };
   });
 
-  // ── Tool call: route to the bridge that registered the tool ──
-  const routeMcpTool = async (toolName: string, args: Record<string, unknown>, identity: unknown): Promise<unknown> => {
-
-    // ── ai-brain plugin tools (memory.*) — M01 §3 #3 链首 ──
-    if (isBrainTool(toolName)) {
-      const brain = getBrain();
-      if (!brain) {
-        return { content: [{ type: 'text', text: JSON.stringify({ error: 'ai-brain plugin not loaded' }) }], isError: true };
-      }
-      try {
-        const r = await brain.callTool(toolName, args, identity);
-        return { content: [{ type: 'text' as const, text: JSON.stringify(r.content ?? {}) }], isError: !!r.isError };
-      } catch (err: any) {
-        return { content: [{ type: 'text', text: JSON.stringify({ error: err?.message ?? String(err) }) }], isError: true };
-      }
-    }
-
-    // ── Server-side tools (bridge management) ──
-    if (toolName === 'bridge.list') {
-      const bridgeList = [...bridges.entries()].map(([id, info]) => ({
-        id,
-        clientIp: info.clientIp,
-        clientPort: info.clientPort,
-        displayName: `${info.clientIp}:${info.clientPort} (${id.slice(0, 8)})`,
-        tools: info.tools.length,
-        toolNames: info.tools.map(t => t.name),
-        connectedForMs: Date.now() - info.connectedAt,
-      }));
-      return { content: [{ type: 'text' as const, text: JSON.stringify(bridgeList, null, 2) }] };
-    }
-
-    if (toolName === 'bridge.call') {
-      const target = String(args.target || '');
-      const method = String(args.method || '');
-      const params = (args.params || {}) as Record<string, unknown>;
-      if (!target) return { content: [{ type: 'text', text: JSON.stringify({ error: 'Missing required argument: target (bridgeId)' }) }], isError: true };
-      if (!method) return { content: [{ type: 'text', text: JSON.stringify({ error: 'Missing required argument: method (tool name)' }) }], isError: true };
-      // evalEnabled applies on execution too — bridge.call must not bypass the gate
-      if (method === 'editor.eval' && !getCachedConfig().evalEnabled) {
-        return { content: [{ type: 'text', text: JSON.stringify({ error: 'editor.eval is disabled (evalEnabled=false)' }) }], isError: true };
-      }
-      try {
-        const result = await callBridgeById(target, method, params);
-        return { content: [{ type: 'text' as const, text: typeof result === 'string' ? result : JSON.stringify(result) }] };
-      } catch (err: any) {
-        return { content: [{ type: 'text', text: JSON.stringify({ error: err.message }) }], isError: true };
-      }
-    }
-
-    // ── Server-side web search ──
-    if (toolName === 'web.search') {
-      try {
-        const text = await webSearchToolText(args);
-        return { content: [{ type: 'text' as const, text }] };
-      } catch (err: any) {
-        return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }], isError: true };
-      }
-    }
-
-    // ── Curated Blender template tools (blender.rig.*, blender.anim.*, ...) ──
-    // All curated Blender families share adapter selection, argument policy and MCP result shape.
-    if (isCuratedBlenderTool(toolName)) return callCuratedBlenderMcp(toolName, args);
-
-
-    if (isCuratedUnrealTool(toolName) || isUnrealAssetTool(toolName) || isUnrealFractureTool(toolName) || isUnrealModelTool(toolName) || toolName.startsWith('unreal.level.') || toolName.startsWith('unreal.actor.') || toolName.startsWith('unreal.material.') || toolName.startsWith('unreal.animation.') || toolName.startsWith('unreal.pipeline.')) {
-      try {
-        let text: string;
-        if (isCuratedUnrealTool(toolName)) text = await runCuratedUnrealTool(toolName, args);
-        else if (isUnrealAssetTool(toolName)) text = await runUnrealAssetTool(toolName, args);
-        else if (isUnrealFractureTool(toolName)) text = await runUnrealFractureTool(toolName, args);
-        else if (isUnrealModelTool(toolName)) text = await runUnrealModelTool(toolName, args);
-        else if (toolName.startsWith('unreal.level.') || toolName.startsWith('unreal.actor.') || toolName.startsWith('unreal.material.') || toolName.startsWith('unreal.animation.')) text = await runUnrealCapabilityTool(toolName, args);
-        else text = await runUnrealPipelineTool(toolName, args);
-        return { content: [{ type: 'text' as const, text }] };
-      } catch (err: any) {
-        return { content: [{ type: 'text' as const, text: JSON.stringify({ error: err?.message ?? String(err) }) }], isError: true };
-      }
-    }
-
-    // ── Enforce evalEnabled on execution too (listing filter is not a gate) ──
-    if (toolName === 'editor.eval' && !getCachedConfig().evalEnabled) {
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify({ error: 'editor.eval is disabled (evalEnabled=false)' }) }],
-        isError: true,
-      };
-    }
-
-    // ── External MCP adapter tools (e.g. blender.*) — proxy to the adapter's server ──
-    if (isAdapterTool(toolName)) {
-      // Code-execution tools respect evalEnabled on execution too
-      if (isDangerAdapterTool(toolName) && !getCachedConfig().evalEnabled) {
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify({ error: 'code-execution tool is disabled (evalEnabled=false)' }) }],
-          isError: true,
-        };
-      }
-      try {
-        const text = await callAdapterTool(toolName, args);
-        return { content: [{ type: 'text' as const, text }] };
-      } catch (err: any) {
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify({ error: err?.message ?? String(err) }) }],
-          isError: true,
-        };
-      }
-    }
-
-    // ── Bridge-registered tools ──
-    const bridgeId = toolToBridge.get(toolName);
-    if (!bridgeId) {
-      if (bridges.size === 0) {
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify({ error: 'No bridge connected' }) }],
-          isError: true,
-        };
-      }
-      const errMsg = `No bridge registered for tool '${toolName}' (${bridges.size} bridge(s) connected - use bridge.list to see all)`;
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify({ error: errMsg }) }],
-        isError: true,
-      };
-    }
-    try {
-      const result = await callBridge(toolName, args);
-      const text = typeof result === 'string' ? result : JSON.stringify(result);
-      return { content: [{ type: 'text' as const, text }] };
-    } catch (err: any) {
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }],
-        isError: true,
-      };
-    }
-  };
-
   // ── CallTool 外壳:计时 + 成败都触发 onToolEvent(M01 §3 #3)──
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const toolName = request.params.name;
     const rawArgs = (request.params.arguments ?? {}) as Record<string, unknown>;
     const popped = popBrainToken(rawArgs);
     const identity = resolveBrainIdentity(popped.token);
-    return (await withBrainEvent(toolName, popped.args, identity, 'mcp', () => routeMcpTool(toolName, popped.args, identity))) as unknown as never;
+    try {
+      const out = await withBrainEvent(toolName, popped.args, identity, 'mcp', () => dispatchTool(toolName, popped.args, identity));
+      return {
+        content: [{ type: 'text' as const, text: out.text }],
+        ...(out.isError ? { isError: true } : {}),
+      } as never;
+    } catch (err: any) {
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify({ error: err?.message ?? String(err) }) }],
+        isError: true,
+      } as never;
+    }
   });
 
   return server;
@@ -815,7 +670,7 @@ export async function main(): Promise<void> {
         res.end(JSON.stringify({ error: 'Forbidden' }));
         return;
       }
-      const llmCfg = loadAppConfig().llm;
+      const llmCfg = getCachedConfig().llm;
       const bridgeList = [...bridges.entries()].map(([id, info]) => ({
         id,
         clientIp: info.clientIp,
@@ -834,8 +689,9 @@ export async function main(): Promise<void> {
         isCompiling: isUnityCompiling,
         playModeState,
         sessions: sessions.size,
+        streamSessions: streamSessions.size,
         uptime: process.uptime(),
-            llmEnabled: llmCfg.enabled,
+        llmEnabled: llmCfg.enabled,
         llmConfigured: !!llmCfg.apiKey,
         llmProvider: llmCfg.provider,
         llmModel: llmCfg.model,
@@ -868,9 +724,9 @@ export async function main(): Promise<void> {
         jsonrpc: '2.0',
         id: msg.id,
         result: {
-          protocolVersion: '0.1.0',
+          protocolVersion: String(msg.params?.protocolVersion || '2025-06-18'),
           capabilities: { tools: {} },
-          serverInfo: { name: 'unity-mcp-server', version: '0.1.0' },
+          serverInfo: { name: SERVER_NAME, version: getServerVersion() },
         },
       };
     }
@@ -890,99 +746,23 @@ export async function main(): Promise<void> {
 
     if (msg.method === 'tools/call') {
       const toolName = String(msg.params?.name || '');
-      let args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
-      const popped = popBrainToken(args);
+      const popped = popBrainToken((msg.params?.arguments ?? {}) as Record<string, unknown>);
       const identity = resolveBrainIdentity(popped.token);
-      args = popped.args;
-
-      // ── ai-brain plugin tools (memory.*) — M01 §3 #4:/rpc 与 MCP 同等待遇 ──
-      if (isBrainTool(toolName)) {
-        const brain = getBrain();
-        if (!brain) return { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'ai-brain plugin not loaded' } };
-        return withBrainEvent(toolName, args, identity, 'rpc', async () => {
-          try {
-            const r = await brain.callTool(toolName, args, identity);
-            return { jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify(r.content ?? {}) }], isError: !!r.isError } };
-          } catch (err: any) {
-            return { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: err?.message ?? String(err) } };
-          }
-        });
-      }
-
-      // ── Server-side tools ──
-      if (toolName === 'bridge.list') {
-        const bridgeList = [...bridges.entries()].map(([id, info]) => ({
-          id,
-          clientIp: info.clientIp,
-          clientPort: info.clientPort,
-          displayName: `${info.clientIp}:${info.clientPort} (${id.slice(0, 8)})`,
-          tools: info.tools.length,
-          toolNames: info.tools.map(t => t.name),
-          connectedForMs: Date.now() - info.connectedAt,
-        }));
-        return {
-          jsonrpc: '2.0',
-          id: msg.id,
-          result: { content: [{ type: 'text', text: JSON.stringify(bridgeList, null, 2) }] },
-        };
-      }
-
-      if (toolName === 'bridge.call') {
-        const target = String(args.target || '');
-        const method = String(args.method || '');
-        const params = (args.params || {}) as Record<string, unknown>;
-        if (!target) return { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'Missing required argument: target (bridgeId)' } };
-        if (!method) return { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'Missing required argument: method (tool name)' } };
-        // evalEnabled applies on execution too — bridge.call must not bypass the gate
-        if (method === 'editor.eval' && !getCachedConfig().evalEnabled) {
-          return { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'editor.eval is disabled (evalEnabled=false)' } };
-        }
-        try {
-          const result = await withBrainEvent('bridge.call', args, identity, 'rpc', () => callBridgeById(target, method, params));
-          const text = typeof result === 'string' ? result : JSON.stringify(result);
-          return { jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text }] } };
-        } catch (err: any) {
-          return { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: err.message } };
-        }
-      }
-
-      // ── Server-side web search ──
-      if (toolName === 'web.search') {
-        try {
-          const text = await withBrainEvent('web.search', args, identity, 'rpc', () => webSearchToolText(args));
-          return { jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text }] } };
-        } catch (err: any) {
-          const reason = err instanceof Error ? err.message : String(err);
-          return { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: reason } };
-        }
-      }
-
-      // All curated Blender families share adapter selection, argument policy and JSON-RPC result shape.
-      if (isCuratedBlenderTool(toolName)) return callCuratedBlenderRpc(msg.id, toolName, args);
-      if (isUnrealModelTool(toolName)) { const result = await runUnrealModelTool(toolName, args); return { jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: result }] } }; }
-
-      // ── Bridge-registered tools ──
-      const bridgeId = toolToBridge.get(toolName);
-      if (!bridgeId) {
-        return {
-          jsonrpc: '2.0',
-          id: msg.id,
-          error: { code: -32603, message: `No bridge registered for tool '${toolName}'` },
-        };
-      }
       try {
-        const result = await callBridge(toolName, args);
-        const text = typeof result === 'string' ? result : JSON.stringify(result);
+        const out = await withBrainEvent(toolName, popped.args, identity, 'rpc', () => dispatchTool(toolName, popped.args, identity));
         return {
           jsonrpc: '2.0',
           id: msg.id,
-          result: { content: [{ type: 'text', text }] },
+          result: {
+            content: [{ type: 'text', text: out.text }],
+            ...(out.isError ? { isError: true } : {}),
+          },
         };
       } catch (err: any) {
         return {
           jsonrpc: '2.0',
           id: msg.id,
-          error: { code: -32603, message: err.message },
+          error: { code: -32603, message: err?.message ?? String(err) },
         };
       }
     }
@@ -992,12 +772,6 @@ export async function main(): Promise<void> {
 
   // ── Start external MCP adapters (BlenderMCP etc.) — non-fatal on failure ──
   await startAdapters(appCfg.mcpServers);
-
-  // ── ai-brain 优雅退出:flush 强化批、关存储(M01 §2 shutdown)──
-  const onBrainExit = () => { void shutdownBrain(); };
-  process.once('SIGINT', onBrainExit);
-  process.once('SIGTERM', onBrainExit);
-  process.once('exit', onBrainExit);
 
   // ── Start listening ──
   httpServer.on('error', (err: Error) => {
@@ -1030,19 +804,26 @@ export async function main(): Promise<void> {
     }
   });
 
-  // ── Cleanup ──
-  const cleanup = (): void => {
+  // ── Cleanup: 等待 brain shutdown、adapter 停止和 HTTP 关闭后再退出 ──
+  let shuttingDown = false;
+  const cleanup = async (): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     log('[Server] Shutting down...');
+    // 兜底：清理卡住时最多等 3 秒后强制退出
+    const forceExit = setTimeout(() => process.exit(0), 3000);
+    forceExit.unref();
     clearInterval(pingInterval);
     wss.close();
     for (const [_id, info] of bridges) {
-      info.ws.close();
+      try { info.ws.close(); } catch { /* already closed */ }
     }
-    stopAdapters().then(() => httpServer.close());
-    // Close http after adapters stop (avoid dangling child procs); accept tiny delay
-    setTimeout(() => httpServer.close(), 200);
+    await Promise.allSettled([shutdownBrain(), stopAdapters()]);
+    await new Promise<void>((resolve) => {
+      try { httpServer.close(() => resolve()); } catch { resolve(); }
+    });
     process.exit(0);
   };
-  process.on('SIGINT', cleanup);
-  process.on('SIGTERM', cleanup);
+  process.on('SIGINT', () => { void cleanup(); });
+  process.on('SIGTERM', () => { void cleanup(); });
 }

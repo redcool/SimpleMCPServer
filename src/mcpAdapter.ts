@@ -12,6 +12,7 @@ import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { log } from './logger.js';
 import type { MCPServerConfig } from './config.js';
+import { SERVER_NAME, getServerVersion } from './version.js';
 
 export interface AdapterTool {
   /** Prefixed name as seen by clients, e.g. blender.get_scene_info. */
@@ -104,7 +105,7 @@ async function startOne(cfg: MCPServerConfig): Promise<void> {
     if (capturedStderr.length > 600) capturedStderr = capturedStderr.slice(-600);
   });
 
-  const client = new Client({ name: 'simple-mcp-server', version: '0.1.0' }, { capabilities: {} });
+  const client = new Client({ name: SERVER_NAME, version: getServerVersion() }, { capabilities: {} });
   const state: AdapterState = {
     cfg,
     client,

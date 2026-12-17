@@ -61,3 +61,19 @@ test('重复 requestId：检测到进行中的请求，不允许覆盖 pending �
   assert.equal(state.hasPendingAIRequest('new-id'), false);
   clearTimeout(state.pendingAI.get('same-id').timer);
 });
+
+test('authToken：空配置不启用；设置后必须携带正确 Bearer', () => {
+  const cfg = config.getCachedConfig();
+  const old = cfg.authToken;
+  try {
+    cfg.authToken = '';
+    assert.equal(config.isAuthorized({}), true);
+    cfg.authToken = 'regression-secret-token';
+    assert.equal(config.isAuthorized({}), false);
+    assert.equal(config.isAuthorized({ authorization: 'Bearer wrong' }), false);
+    assert.equal(config.isAuthorized({ authorization: 'Bearer regression-secret-token' }), true);
+    assert.equal(config.isAuthorized({ authorization: 'Bearer regression-secret-token-x' }), false);
+  } finally {
+    cfg.authToken = old;
+  }
+});

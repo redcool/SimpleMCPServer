@@ -5,7 +5,8 @@ import { log } from './logger.js';
 // ── Config ──
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const CONFIG_PATH = join(__dirname, '..', 'config.json');
+// 允许用环境变量指向另一份配置文件（集成测试/多实例）；默认是仓库根目录 config.json。
+const CONFIG_PATH = process.env.SIMPLE_MCP_CONFIG || join(__dirname, '..', 'config.json');
 const CONFIG_TEMPLATE_PATH = join(__dirname, '..', 'config.json.template');
 
 export interface LLMEndpointConfig {

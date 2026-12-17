@@ -16,7 +16,13 @@ npm start              # 运行 dist/index.js
 
 | 测试 | 是否包含外部软件 | 说明 |
 |---|---:|---|
-| `tests/regression.test.cjs` | 否 | 配置安全、加密、工具合并、pending 请求等模块回归 |
+| `tests/regression.test.cjs` | 否 | 配置安全、authToken、加密、工具合并、pending 请求等模块回归 |
+| `tests/llm_chunk.test.cjs` | 否 | LLM 响应跨分块 UTF-8 解码回归 |
+| `tests/llm_fallback.test.cjs` | 否 | `llm.fallbacks` 渠道链按序回退与聚合错误 |
+| `tests/m01_brain_host.test.cjs` | 需要本机存在 `../SimpleAIBrain/dist`（缺失时优雅降级用例仍通过） | ai-brain 插件加载、契约校验、`/brain/health`、`onToolEvent` |
+| `tests/unreal_adapter.test.cjs` | 否 | Unreal 适配器路由与安全门控静态回归 |
+| `tests/tool_dispatch.test.cjs` | 否 | 分发层单元回归：`allowedTools` 执行侧门控、`editor.eval` 门控、版本来源 |
+| `tests/server_integration.test.cjs` | 否（只起本地 node 进程与假服务） | 子进程启动 hub，配假 MCP adapter 与假 WebSocket Bridge，验证 `/rpc` 与 MCP 工具列表、调用和门控一致 |
 | `tests/blender_pipeline.test.cjs` | 否 | `src/blender/` Blender 工具源码静态特征检查，不执行 bpy |
 | `tests/blender_adapter.test.cjs` | 否 | adapter 路由、schema 和 Action API 兼容脚本静态回归 |
 | `tests/blender_adapter_behavior.test.cjs` | 否 | 显式/默认 adapter 选择、参数剥离、MCP/RPC 结果封装行为测试 |
@@ -25,7 +31,7 @@ npm start              # 运行 dist/index.js
 | `tests/test-playmode-cycle.cjs` | 需要 Unity Bridge | Play Mode 进出和重连 |
 | `tests/auto-test-android.ps1` | 需要 Android/Unity 环境 | 平台测试脚本 |
 
-运行完整 `npm test` 前不需要启动 Server；E2E 脚本需要先启动 Server，调用前确认 `tools/list` 中存在目标工具。没有 Unity/Godot/Blender 实例时，不要把 E2E 失败解释成 TypeScript 构建失败。
+运行完整 `npm test` 前不需要启动 Server；`server_integration.test.cjs` 会自己用 `SIMPLE_MCP_CONFIG` 指向临时配置并起一个临时端口，不碰仓库里的 `config.json`。E2E 脚本需要先启动 Server，调用前确认 `tools/list` 中存在目标工具。没有 Unity/Godot/Blender 实例时，不要把 E2E 失败解释成 TypeScript 构建失败。
 
 ## 修改原则
 

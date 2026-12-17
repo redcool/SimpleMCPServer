@@ -1,4 +1,5 @@
-// websearch.ts — server-side web search tool (no API key required).
+// websearch.ts — server-side web search tool. Credentialed providers (serper/google)
+// are used only when configured; bing/ddg work without keys.
 //
 // Provider rotation (priority order from config.webSearch.order):
 //   serper   (Serper.dev Google Search API — needs webSearch.serper.apiKey; auto-probed)

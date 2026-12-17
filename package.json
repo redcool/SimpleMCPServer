@@ -1,7 +1,7 @@
 {
   "name": "simple-mcp-server",
-  "version": "0.1.0",
-  "description": "SimpleMcpServer — AI agents can operate Unity scenes via WebSocket",
+  "version": "0.0.13",
+  "description": "SimpleMcpServer — MCP gateway for Unity/Godot/Blender/Unreal tool servers",
   "type": "module",
   "bin": {
     "simple-mcp-server": "dist/index.js"
@@ -14,8 +14,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.10.0",
-    "ws": "^8.18.0",
-    "zod": "^3.23.0"
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

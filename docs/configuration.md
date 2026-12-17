@@ -2,16 +2,16 @@
 
 ## 配置来源
 
-运行时读取根目录 `config.json`；不存在时从 `config.json.template` 自动复制。`config.json` 被 Git 忽略，不能提交或在文档中输出真实密钥。模板必须与 `src/config.ts` 的新增字段同步。修改后重启 Server。
+运行时读取根目录 `config.json`；可用环境变量 `SIMPLE_MCP_CONFIG` 指定另一份配置文件（集成测试和多实例用）；目标文件不存在时从 `config.json.template` 自动复制。`config.json` 被 Git 忽略，不能提交或在文档中输出真实密钥。模板必须与 `src/config.ts` 的新增字段同步。修改后重启 Server。
 
 常用字段：
 
 | 字段 | 作用 | 默认/注意 |
 |---|---|---|
 | `ip` / `port` | HTTP/WebSocket 监听地址和端口 | 代码默认 `127.0.0.1:45678`；模板是集成示例 |
-| `allowedIps` | HTTP、WebSocket 和 `/ab` 来源白名单 | 缺失或空数组回退到 `127.0.0.1`、`::1` |
-| `authToken` | AI-facing HTTP 的 Bearer 认证 | 空值表示不启用；不要写入日志 |
-| `allowedTools` | 工具名白名单 | 空数组表示所有安全注册工具 |
+| `allowedIps` | HTTP、WebSocket、`/ab` 和 `/brain/*` 来源白名单 | 缺失或空数组回退到 `127.0.0.1`、`::1` |
+| `authToken` | AI-facing HTTP 的 Bearer 认证 | 覆盖 `/sse`、`/mcp`、`/mcp-stream`、`/rpc`、`/health`；`/ab` 与 `/brain/*` 仅受 `allowedIps` 保护；空值表示不启用；不要写入日志 |
+| `allowedTools` | 工具名白名单（精确匹配） | 空数组表示不限制；非空时在工具列表与执行两侧同时生效 |
 | `evalEnabled` | 任意代码执行工具门控 | 建议不需要时设为 `false` |
 | `encryption` / `encryptionKey` | Bridge 载荷 AES-256-CBC | 不是 TLS；不能替代网络层加密 |
 | `limits` | body、上传、prompt、context、并发和参数大小 | 具体默认值见模板与 `config.ts` |
@@ -52,7 +52,7 @@
 
 ## aiBrain 插件(SimpleAIBrain)
 
-`aiBrain.path` 指向 SimpleAIBrain 仓库；启动时 `src/pluginHost.ts` 动态加载 `<path>/dist/index.js`，校验 `contractVersion=1` 后 init。**加载失败 = 优雅降级**：路径缺失、构建产物不存在或契约不符只记一条警告，hub 照常启动、只是没有 `memory.*` 工具。
+`aiBrain.path` 指向 SimpleAIBrain 仓库；相对路径以本仓库根目录为基准解析（模板默认 `../SimpleAIBrain`，与同级组件约定一致），也可写绝对路径。启动时 `src/pluginHost.ts` 动态加载 `<path>/dist/index.js`，校验 `contractVersion=1` 后 init。**加载失败 = 优雅降级**：路径缺失、构建产物不存在或契约不符只记一条警告，hub 照常启动、只是没有 `memory.*` 工具。
 
 - 可选 `aiBrain.dataDir` 覆写数据目录（缺省 `<path>/data`）。
 - `passiveLog`：`enabled`（缺省开）、`tools` 通配清单（缺省 blender.*/bridge.call/unreal.*/web.search）、`maxParamChars`（缺省 2048）。工具调用成败都会以 fire-and-forget 方式喂给 brain 的 `onToolEvent`；`memory.*` 自身不进被动流水；敏感参数键（token/password/secret/apikey/authorization/credential）由 brain 侧打码。

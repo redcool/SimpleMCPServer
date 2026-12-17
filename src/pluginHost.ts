@@ -1,9 +1,17 @@
 import { existsSync } from 'fs';
-import { join } from 'path';
-import { pathToFileURL } from 'url';
+import { dirname, isAbsolute, join, resolve } from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { log } from './logger.js';
 import { getCachedConfig, isIpAllowed } from './config.js';
 import { callLLM } from './llm.js';
+
+// 仓库根目录（dist/pluginHost.js 或 src/pluginHost.ts 的上一级）；相对 aiBrain.path 以此为基准
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** 相对路径按仓库根目录解析，绝对路径原样使用。 */
+export function resolveBrainPath(p: string): string {
+  return isAbsolute(p) ? p : resolve(REPO_ROOT, p);
+}
 // ── ai-brain plugin host (SimpleAIBrain M01) ──
 // 进程内插件加载器:读 config.aiBrain.path → import <path>/dist/index.js →
 // 校验 contractVersion → init(ctx) → 暴露单例。加载失败 = 优雅降级(M01 §4):
@@ -56,7 +64,8 @@ export async function initBrain(serverVersion: string, configOverride?: Record<s
     return;
   }
   try {
-    const entry = join(aiBrain.path, 'dist', 'index.js');
+    const brainRoot = resolveBrainPath(aiBrain.path);
+    const entry = join(brainRoot, 'dist', 'index.js');
     if (!existsSync(entry)) {
       log('[aiBrain] WARNING: ' + entry + ' not found (npm run build in the brain repo) — hub continues without it');
       return;
@@ -68,9 +77,13 @@ export async function initBrain(serverVersion: string, configOverride?: Record<s
       log('[aiBrain] WARNING: contractVersion=' + String(plugin?.contractVersion) + ', expected 1 — plugin not loaded');
       return;
     }
+    const dataDir =
+      typeof aiBrain.dataDir === 'string' && aiBrain.dataDir
+        ? resolveBrainPath(aiBrain.dataDir)
+        : join(brainRoot, 'data');
     const ctx: BrainCtxLike = {
       brainConfig: aiBrain,
-      dataDir: typeof aiBrain.dataDir === 'string' && aiBrain.dataDir ? aiBrain.dataDir : join(aiBrain.path, 'data'),
+      dataDir,
       logger: (m) => log(m),
       callLLM: (msgs, _opts) => callLLM(msgs as never),
       httpApp: { addRoute: (method, path, handler) => { brainRoutes.push({ method, path, handler }); } },
@@ -79,7 +92,7 @@ export async function initBrain(serverVersion: string, configOverride?: Record<s
     await plugin.init(ctx);
     plugin.registerRoutes?.(ctx.httpApp);
     brain = plugin;
-    log('[aiBrain] loaded v' + String(plugin.contractVersion) + ' from ' + aiBrain.path + ' (' + plugin.getTools().length + ' tools)');
+    log('[aiBrain] loaded v' + String(plugin.contractVersion) + ' from ' + brainRoot + ' (' + plugin.getTools().length + ' tools)');
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     log('[aiBrain] WARNING: load failed (' + msg + ') — hub continues without brain');

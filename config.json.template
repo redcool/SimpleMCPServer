@@ -22,7 +22,8 @@
         "apiKey": "YOUR_API_KEY_HERE",
         "model": "agnes-2.0-flash",
         "temperature": 0.7,
-        "maxTokens": 1024
+        "maxTokens": 1024,
+        "fallbacks": []
     },
     "mcpServers": [
         {
@@ -53,7 +54,7 @@
         "cooldownMs": 60000
     },
     "aiBrain": {
-        "path": "H:/ai_works/SimpleAIBrain",
+        "path": "../SimpleAIBrain",
         "passiveLog": { "enabled": true, "tools": ["blender.*", "bridge.call", "unreal.*", "web.search"], "maxParamChars": 2048 },
         "consolidation": { "schedule": "daily", "maxSessionsPerRun": 20 }
     }
