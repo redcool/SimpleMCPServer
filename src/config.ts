@@ -122,12 +122,26 @@ export function isToolAllowedByPolicy(toolName: string, allowedTools: string[]):
   return false;
 }
 
+/** Built-in tool profiles; config toolProfiles can override/extend them. */
+export const BUILTIN_TOOL_PROFILES: Record<string, string[]> = {
+  minimal: ['server.*', 'bridge.list', 'bridge.call'],
+  unity: [
+    'server.*', 'bridge.*', 'game.*', 'input.*', 'ui.*', 'ngui.*', 'uitk.*',
+    'scene.*', 'scene_view.*', 'camera.*', 'physics.*', 'editor.*', 'asset.*',
+    'audio.*', 'nav.*', 'particle.*', 'playerprefs.*', 'tools.*', 'castle.*',
+  ],
+  blender: ['server.*', 'bridge.*', 'blender.*'],
+  unreal: ['server.*', 'bridge.*', 'unreal.*'],
+  memory: ['server.*', 'bridge.*', 'memory.*'],
+};
+
 function sanitizeToolProfiles(raw: unknown): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const blocked = new Set(['__proto__', 'constructor', 'prototype']);
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const name = key.trim();
-    if (!name || name.length > 64 || !Array.isArray(value)) continue;
+    if (!name || name.length > 64 || blocked.has(name) || !Array.isArray(value)) continue;
     const patterns = value
       .filter((x): x is string => typeof x === 'string')
       .map((x) => x.trim())
@@ -147,7 +161,7 @@ export function loadAppConfig(): AppConfig {
     allowedIps: [...DEFAULT_ALLOWED_IPS],
     authToken: '',
     allowedTools: [],
-    toolProfiles: {},
+    toolProfiles: { ...BUILTIN_TOOL_PROFILES },
     limits: { maxBodyBytes: 1024 * 1024, maxUploadBytes: 512 * 1024 * 1024, maxPromptChars: 32_000, maxContextBytes: 256 * 1024, maxAiConcurrent: 4, maxToolArgsBytes: 256 * 1024, maxToolResultChars: 0 },
     llm: {
       enabled: false,
@@ -196,7 +210,7 @@ export function loadAppConfig(): AppConfig {
             .map((x) => x.trim())
             .filter((x) => x.length > 0 && x.length <= 200)
         : [],
-      toolProfiles: sanitizeToolProfiles(raw.toolProfiles),
+      toolProfiles: { ...BUILTIN_TOOL_PROFILES, ...sanitizeToolProfiles(raw.toolProfiles) },
       authToken: typeof raw.authToken === 'string' ? raw.authToken : '',
       webSearch: {
         ...defaults.webSearch,

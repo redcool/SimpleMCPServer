@@ -165,6 +165,6 @@ hub 不承载反应层；同时新增通用的 **工具 profile** 供 agent 裁�
 ## 7. 已知限制
 
 - 帧循环在 Editor 的 `EditorApplication.update`（或 Play Mode 的 `Update`）中执行，Unity 最小化/被遮挡时主线程更新可能降频（但连接不再被误杀）；
-- 每帧采集只读已注册信号与基础输入/玩家状态，不做全量 UI/场景扫描；需要更多数据时把属性加入 `signals`；
+- 每帧采集只读已注册信号与基础输入/玩家状态；UI 扫描按 `uiIntervalFrames`（默认 10 帧）和技能刷新间隔（约 60–80ms）节流，不在每帧做全量 UI/场景扫描；需要更多数据时把属性加入 `signals`；
 - Unity 进入/退出 Play Mode 默认会触发 Domain Reload（场景+域重载），连接断开重连仍是默认行为；可在 Project Settings → Editor → Enter Play Mode Options 关闭 Reload Domain 以避免（需确认游戏静态状态兼容性）；
 - 硬件输入对完全自定义输入系统（绕过 Unity Input System）的游戏不保证生效，此时用 `input.click_screen` / `ui.*` / 3D 指针接口。

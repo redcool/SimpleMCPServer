@@ -2,7 +2,7 @@
 
 > 开始任务前阅读本文件。凡涉及功能、协议、工具、配置、测试或运行方式的变更，完成后必须更新本文件，并修改“最后更新”。
 >
-> 最后更新：2026-12-17（帧级游玩第二批：桥侧新增 `game.loop.digest`（事件/UI/信号摘要）与 `game.skill.save/list/get/delete/run/stop/status` 声明式 JSON 攻略运行时，攻略本地存于 Unity 工程根 `AgentStrategies/`（与 Assets 同级），dc 实机验证登录→主城技能；hub 新增 `toolProfiles`（`?profile=` / `x-mcp-profile`）裁剪工具上下文并门控调用，`docs/frame-pilot.md`/configuration/agent-workflows/README 同步；测试 46/46。此前帧级游玩第一批：`game.loop.start/stop/status/frames/latest`、`game.hardware.set/state`、后台 WebSocket、稳定 BridgeId、重连 1.5s、默认关闭逐消息日志；`errorHint` Bridge disconnected；MCP resource `simplemcp://docs/frame-pilot`。此前 Agent 使用优化：`allowedTools` 前缀通配、跨桥冲突检测、annotations、hint+structuredContent、`server.status`、`bridge.list` 摘要、结果上限、MCP resources；0.0.13.15 统一工具分发/门控/版本来源/集成测试）
+> 最后更新：2026-12-17（审核/推送/继续瘦身：hub 内置 `toolProfiles` 预设 `minimal/unity/blender/unreal/memory` 并合并配置覆盖；桥修复 Editor 双 tick、释放输入不再重置指针位置、UI 指纹含可交互元素、技能 512KB 上限/elapsed 记录、save 名称校验；帧级游玩第二批：桥侧新增 `game.loop.digest`（事件/UI/信号摘要）与 `game.skill.save/list/get/delete/run/stop/status` 声明式 JSON 攻略运行时，攻略本地存于 Unity 工程根 `AgentStrategies/`（与 Assets 同级），dc 实机验证登录→主城技能；hub 新增 `toolProfiles`（`?profile=` / `x-mcp-profile`）裁剪工具上下文并门控调用，`docs/frame-pilot.md`/configuration/agent-workflows/README 同步；测试 46/46。此前帧级游玩第一批：`game.loop.start/stop/status/frames/latest`、`game.hardware.set/state`、后台 WebSocket、稳定 BridgeId、重连 1.5s、默认关闭逐消息日志；`errorHint` Bridge disconnected；MCP resource `simplemcp://docs/frame-pilot`。此前 Agent 使用优化：`allowedTools` 前缀通配、跨桥冲突检测、annotations、hint+structuredContent、`server.status`、`bridge.list` 摘要、结果上限、MCP resources；0.0.13.15 统一工具分发/门控/版本来源/集成测试）
 
 ## 项目定位
 

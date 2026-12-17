@@ -44,9 +44,13 @@ test('toolProfiles 裁剪工具列表并拒绝未授权调用；未知 profile �
   const cfg = config.getCachedConfig();
   const old = cfg.toolProfiles;
   try {
-    cfg.toolProfiles = { slim: ['bridge.list', 'server.status'] };
+    cfg.toolProfiles = { ...config.BUILTIN_TOOL_PROFILES, slim: ['bridge.list', 'server.status'] };
     assert.deepEqual(toolsModule.getMergedTools('slim').map((t) => t.name).sort(), ['bridge.list', 'server.status']);
     assert.deepEqual(toolsModule.getMergedTools('nope'), []);
+    const minimal = toolsModule.getMergedTools('minimal').map((t) => t.name);
+    assert.ok(minimal.includes('server.status'));
+    assert.ok(minimal.includes('bridge.list'));
+    assert.ok(!minimal.includes('web.search'));
     const ok = await dispatch.dispatchTool('bridge.list', {}, null, 'slim');
     assert.match(ok.text, /"bridges"/);
     await assert.rejects(

@@ -12,7 +12,7 @@
 | `allowedIps` | HTTP、WebSocket、`/ab` 和 `/brain/*` 来源白名单 | 缺失或空数组回退到 `127.0.0.1`、`::1` |
 | `authToken` | AI-facing HTTP 的 Bearer 认证 | 覆盖 `/sse`、`/mcp`、`/mcp-stream`、`/rpc`、`/health`；`/ab` 与 `/brain/*` 仅受 `allowedIps` 保护；空值表示不启用；不要写入日志 |
 | `allowedTools` | 工具名白名单（精确名或前缀通配，如 `scene.*`、`blender.rig.*`；`*` 表示全部） | 空数组表示不限制；非空时在工具列表与执行两侧同时生效 |
-| `toolProfiles` | 命名工具子集：`{ "slim": ["bridge.list","server.status"], "unity": ["server.*","game.*","input.*"] }`；模式规则同 `allowedTools` | 请求时用 `?profile=slim` 或请求头 `x-mcp-profile: slim` 选择；未指定则完整列表；未知 profile 返回空列表并拒绝调用；用于给 agent/会话瘦身工具上下文 |
+| `toolProfiles` | 命名工具子集：`{ "slim": ["bridge.list","server.status"], "unity": ["server.*","game.*","input.*"] }`；模式规则同 `allowedTools` | 请求时用 `?profile=slim` 或请求头 `x-mcp-profile: slim` 选择；未指定则完整列表；未知 profile 返回空列表并拒绝调用；用于给 agent/会话瘦身工具上下文。内置预设：`minimal`（server.* + bridge.list/call）、`unity`、`blender`、`unreal`、`memory`；配置可覆盖或扩展同名 profile |
 | `evalEnabled` | 任意代码执行工具门控 | 建议不需要时设为 `false` |
 | `encryption` / `encryptionKey` | Bridge 载荷 AES-256-CBC | 不是 TLS；不能替代网络层加密 |
 | `limits` | body、上传、prompt、context、并发、参数大小与结果大小（`maxToolResultChars`，0 表示不限制） | 具体默认值见模板与 `config.ts`；超过结果上限时文本被截断并附带提示 |
