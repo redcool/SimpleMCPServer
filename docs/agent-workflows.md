@@ -8,7 +8,7 @@
 2. 需要完整工具名时调用 `bridge.list`（`detail=true` 才返回长列表）。
 3. 工具调用失败先看返回的 `hint`；常见错误的下一步见文末。
 4. 需要低延迟连续游玩时，用帧循环 + 桥侧攻略：`game.loop.start` → `game.loop.digest`（事件/UI/信号摘要）→ LLM 写 JSON 攻略并 `game.skill.save`/`run` → 桥帧循环执行 `game.skill.*`；见 [帧级游玩架构](frame-pilot.md)。攻略保存在 Unity 工程根目录 `AgentStrategies/`（与 Assets 同级）。
-5. 工具太多时可在请求上加 `?profile=<name>` 或请求头 `x-mcp-profile: <name>` 只暴露所需子集；内置预设 `gateway` / `minimal` / `full` / `unity` / `blender` / `unreal` / `memory`，也可在 `config.json` 的 `toolProfiles` 自定义/覆盖；`defaultToolProfile` 可设置未显式指定时的默认 profile（推荐 `gateway`）。未连接的 Blender/Unreal 业务工具默认不列出（`exposeDisconnectedEngineTools=true` 可恢复）。
+5. 工具太多时可在请求上加 `?profile=<name>` 或请求头 `x-mcp-profile: <name>` 只暴露所需子集；内置预设 `gateway` / `minimal` / `full` / `unity` / `blender` / `unreal` / `houdini` / `memory`，也可在 `config.json` 的 `toolProfiles` 自定义/覆盖；`defaultToolProfile` 可设置未显式指定时的默认 profile（推荐 `gateway`）。未连接的 Blender/Unreal 业务工具默认不列出（`exposeDisconnectedEngineTools=true` 可恢复）。
 6. 合并/网关模式：`gateway` profile 只列出 `server.status`、`server.reconnect`、`bridge.list`、`bridge.call`、`tools.catalog`、`tools.call` 6 个工具。先用 `tools.catalog({prefix?,search?,detail?})` 查工具名与说明（`detail=true` 返回 inputSchema），再用 `tools.call({name, arguments})` 调用任意允许的工具。`tools.call` 仍受 `allowedTools`、`evalEnabled` 与当前 profile 嵌套限制（gateway 下可调用全部允许工具；普通 profile 下嵌套调用仍受该 profile 限制）。需要直接工具名时用 `?profile=full` 或具体 profile。
 7. 重连工具：`server.reconnect`（或 HTTP `POST /reconnect`）随时可调用——已连接时关闭活动 MCP 会话让客户端自动重连并刷新 `tools/list`；未连接时直接安全返回（计数 0）。需要同时让 bridge WebSocket 断开重连时传 `bridges=true` / `/reconnect?bridges=1`；Unity bridge 约 1.5 秒自动重连。
 

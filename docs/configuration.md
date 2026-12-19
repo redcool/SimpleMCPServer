@@ -12,7 +12,7 @@
 | `allowedIps` | HTTP、WebSocket、`/ab` 和 `/brain/*` 来源白名单 | 缺失或空数组回退到 `127.0.0.1`、`::1` |
 | `authToken` | AI-facing HTTP 的 Bearer 认证 | 覆盖 `/sse`、`/mcp`、`/mcp-stream`、`/rpc`、`/health`；`/ab` 与 `/brain/*` 仅受 `allowedIps` 保护；空值表示不启用；不要写入日志 |
 | `allowedTools` | 工具名白名单（精确名或前缀通配，如 `scene.*`、`blender.rig.*`；`*` 表示全部） | 空数组表示不限制；非空时在工具列表与执行两侧同时生效 |
-| `toolProfiles` | 命名工具子集：`{ "slim": ["bridge.list","server.status"], "unity": ["server.*","game.*","input.*"] }`；模式规则同 `allowedTools` | 请求时用 `?profile=slim` 或请求头 `x-mcp-profile: slim` 选择；未指定则用 `defaultToolProfile` 或完整列表；未知 profile 返回空列表并拒绝调用。内置预设：`gateway`（6 个工具：server.status/server.reconnect/bridge.list/bridge.call/tools.catalog/tools.call）、`minimal`、`full`（`*` 完整列表）、`unity`、`blender`、`unreal`、`memory`；配置可覆盖或扩展同名 profile |
+| `toolProfiles` | 命名工具子集：`{ "slim": ["bridge.list","server.status"], "unity": ["server.*","game.*","input.*"] }`；模式规则同 `allowedTools` | 请求时用 `?profile=slim` 或请求头 `x-mcp-profile: slim` 选择；未指定则用 `defaultToolProfile` 或完整列表；未知 profile 返回空列表并拒绝调用。内置预设：`gateway`（6 个工具：server.status/server.reconnect/bridge.list/bridge.call/tools.catalog/tools.call）、`minimal`、`full`（`*` 完整列表）、`unity`、`blender`、`unreal`、`houdini`、`memory`；配置可覆盖或扩展同名 profile |
 | `exposeDisconnectedEngineTools` | 布尔，默认 `false` | 默认只列出**已连接** adapter 的引擎专属工具：Blender curated 工具需有 blender* adapter 连接；Unreal 业务工具需有 unreal* adapter 连接（`unreal.health`/`capabilities`/`project.info` 始终保留用于探测）。设为 `true` 可恢复旧行为（无 adapter 也列出全部） |
 | `defaultToolProfile` | 字符串，默认空 | 请求未带 `?profile=` / `x-mcp-profile` 时使用的默认 profile 名；推荐 `"gateway"`（约 5 个工具/≈0.5k tokens）或 `"unity"`，空 = 完整工具列表。客户端需要完整列表时用 `?profile=full` 或 `x-mcp-profile: full` |
 | `evalEnabled` | 任意代码执行工具门控 | 建议不需要时设为 `false` |
