@@ -36,6 +36,7 @@ import { getSearchProviderSummary } from './websearch.js';
 import { handleABRequest } from './ab.js';
 import { startAdapters, stopAdapters, getAdapterHealth } from './mcpAdapter.js';
 import { dispatchTool, errorHint, toStructuredContent } from './toolDispatch.js';
+import { setMcpReconnectHandler } from './mcpReconnect.js';
 import { listResourceDefinitions, readResourceText } from './resources.js';
 import { SERVER_NAME, getServerVersion } from './version.js';
 
@@ -132,6 +133,46 @@ export async function main(): Promise<void> {
   // Streamable HTTP (MCP 2025-11 recommended transport) sessions — independent
   // session pool, path /mcp-stream.
   const streamSessions = new Map<string, { transport: StreamableHTTPServerTransport; server: Server }>();
+
+  // ── Unified reconnect: close active MCP sessions (clients auto-reconnect and
+  // re-fetch tools/list); optionally drop bridge sockets (bridges auto-reconnect).
+  function closeAllMcpSessions(): number {
+    let n = 0;
+    for (const [id, s] of [...sessions.entries()]) {
+      n++;
+      sessions.delete(id);
+      try { void Promise.resolve(s.server.close()).catch(() => { /* ignore */ }); } catch { /* ignore */ }
+    }
+    for (const [id, s] of [...streamSessions.entries()]) {
+      n++;
+      streamSessions.delete(id);
+      try { void Promise.resolve(s.server.close()).catch(() => { /* ignore */ }); } catch { /* ignore */ }
+    }
+    if (n > 0) log(`[Server] Reconnect: closed ${n} MCP session(s)`);
+    return n;
+  }
+  function closeAllBridges(): number {
+    let n = 0;
+    for (const [id, info] of [...bridges.entries()]) {
+      try {
+        info.ws.close(1000, 'reconnect requested');
+        n++;
+        log(`[Server] Reconnect: closing bridge ${id.slice(0, 8)}`);
+      } catch { /* ignore */ }
+    }
+    return n;
+  }
+  setMcpReconnectHandler((delayMs: number, includeBridges: boolean) => {
+    const result = {
+      mcpSessionsClosed: sessions.size + streamSessions.size,
+      bridgesClosed: includeBridges ? bridges.size : 0,
+    };
+    setTimeout(() => {
+      closeAllMcpSessions();
+      if (includeBridges) closeAllBridges();
+    }, Math.max(0, delayMs));
+    return result;
+  });
 
   // ── HTTP + WebSocket Server (single port, plain ws://) ──
   // Encryption is done at the payload level (see encryptPayload/decryptPayload)
@@ -497,8 +538,18 @@ export async function main(): Promise<void> {
 
   async function handleHttpRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url!, `http://${req.headers.host || 'localhost'}`);
-    const protectedPath = ['/sse', '/mcp', '/mcp-stream', '/rpc', '/health'].includes(url.pathname);
+    const protectedPath = ['/sse', '/mcp', '/mcp-stream', '/rpc', '/health', '/reconnect'].includes(url.pathname);
     if (protectedPath && (!isIpAllowed(req.socket.remoteAddress) || !isAuthorized(req.headers))) { rejectHttp(res, 401, 'Unauthorized'); return; }
+
+    // ── One-call reconnect endpoint: closes active MCP sessions; clients auto-reconnect ──
+    if ((req.method === 'POST' || req.method === 'GET') && url.pathname === '/reconnect') {
+      const includeBridges = url.searchParams.get('bridges') === '1' || url.searchParams.get('bridges') === 'true';
+      const mcpSessionsClosed = closeAllMcpSessions();
+      const bridgesClosed = includeBridges ? closeAllBridges() : 0;
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ status: 'ok', reconnecting: true, mcpSessionsClosed, bridgesClosed }));
+      return;
+    }
 
     // ── MCP SSE endpoint (GET) — agent establishes SSE stream ──
     if (req.method === 'GET' && url.pathname === '/sse') {

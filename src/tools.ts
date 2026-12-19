@@ -48,6 +48,17 @@ const SERVER_TOOLS: MergedTool[] = [
     },
   },
   {
+    name: 'server.reconnect',
+    description: 'Reconnect anytime: closes active MCP sessions so clients auto-reconnect and reload tools/list; if nothing is connected this is a safe no-op. Set bridges=true to also drop bridge WebSockets (Unity reconnects in ~1.5s).',
+    annotations: { destructiveHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bridges: { type: 'boolean', description: 'Also close bridge WebSocket connections (default false)' },
+      },
+    },
+  },
+  {
     name: 'bridge.list',
     description:
       'List connected bridge clients (IP, port, tool count). Pass detail=true to include each bridge\'s full tool names.',

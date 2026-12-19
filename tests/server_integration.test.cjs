@@ -397,3 +397,23 @@ test('MCP resources：工作流文档可见可读；/rpc 提供相同读取', as
   const missing = await rpc('resources/read', { uri: 'simplemcp://docs/nope' });
   assert.match(missing.error?.message || '', /Unknown resource/);
 });
+
+test('server.reconnect / /reconnect：任何时间可重连；关闭 MCP 会话后客户端可重新连接，重复调用安全', async () => {
+  // Ensure at least one MCP session exists from earlier tests.
+  const before = await health();
+  assert.ok(before.streamSessions >= 1, 'expected an active MCP session');
+  const r = await fetch(baseUrl + '/reconnect', { method: 'POST' });
+  const j = await r.json();
+  assert.equal(j.status, 'ok');
+  assert.equal(j.reconnecting, true);
+  assert.ok(j.mcpSessionsClosed >= 1);
+  await waitFor(async () => (await health()).streamSessions === 0, 5000, 'MCP sessions closed after reconnect');
+  // Safe no-op when nothing is connected.
+  const r2 = await fetch(baseUrl + '/reconnect', { method: 'POST' });
+  const j2 = await r2.json();
+  assert.equal(j2.status, 'ok');
+  assert.equal(j2.mcpSessionsClosed, 0);
+  // The MCP tool path works too (via /rpc here; no MCP session left to disturb).
+  const call = await rpcCall('server.reconnect', {});
+  assert.match(call.result?.content?.[0]?.text || '', /"reconnecting": true/);
+});

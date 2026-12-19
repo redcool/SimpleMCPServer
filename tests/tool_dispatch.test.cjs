@@ -72,11 +72,13 @@ test('gateway profile 合并工具：5 个工具经 tools.call/tools.catalog 访
   try {
     cfg.toolProfiles = { ...config.BUILTIN_TOOL_PROFILES };
     const minimal = toolsModule.getMergedTools('gateway').map((t) => t.name).sort();
-    assert.deepEqual(minimal, ['bridge.call', 'bridge.list', 'server.status', 'tools.call', 'tools.catalog']);
+    assert.deepEqual(minimal, ['bridge.call', 'bridge.list', 'server.reconnect', 'server.status', 'tools.call', 'tools.catalog']);
     const catalog = await dispatch.dispatchTool('tools.catalog', { prefix: 'server' }, null, 'gateway');
     assert.match(catalog.text, /server\.status/);
     const ok = await dispatch.dispatchTool('tools.call', { name: 'server.status', arguments: {} }, null, 'gateway');
     assert.match(ok.text, /"status"/);
+    const reconnect = await dispatch.dispatchTool('server.reconnect', {}, null, 'gateway');
+    assert.match(reconnect.text, /"reconnecting": true/);
     await assert.rejects(
       () => dispatch.dispatchTool('tools.call', { name: 'tools.call', arguments: { name: 'server.status' } }, null, 'gateway'),
       /cannot invoke itself/,

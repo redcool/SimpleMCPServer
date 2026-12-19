@@ -23,6 +23,7 @@ import { isUnrealFractureTool, runUnrealFractureTool } from './unreal/unrealFrac
 import { isUnrealModelTool, runUnrealModelTool } from './unreal/unrealModelTools.js';
 import { searchWeb } from './websearch.js';
 import { getMergedTools } from './tools.js';
+import { requestMcpReconnect } from './mcpReconnect.js';
 import { SERVER_NAME, getServerVersion } from './version.js';
 
 /** 分发结果：text 为返回给客户端的文本；isError 表示工具级失败（非协议错误）。 */
@@ -207,6 +208,19 @@ async function dispatchToolCore(
         ...(search ? { search } : {}),
         tools: page,
         ...(matched.length > page.length ? { limit, note: 'narrow with prefix/search or raise limit (max 200)' } : {}),
+      }, null, 2),
+    };
+  }
+
+  if (toolName === 'server.reconnect') {
+    const bridges = args.bridges === true;
+    const result = requestMcpReconnect(100, bridges);
+    return {
+      text: JSON.stringify({
+        success: true,
+        reconnecting: true,
+        ...result,
+        message: 'MCP sessions closing (if any); clients auto-reconnect and fetch fresh tools/list. Safe no-op when nothing is connected.',
       }, null, 2),
     };
   }

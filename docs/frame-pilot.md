@@ -162,7 +162,8 @@ hub 不承载反应层；同时新增通用的 **工具 profile** 供 agent 裁�
 - hub 新增 `toolProfiles`（`?profile=` / `x-mcp-profile`）裁剪工具上下文，减少 300+ 工具对 agent 的负担；
 - 自动隐藏未连接引擎的专属工具：Blender curated 工具仅在 blender* adapter 连接时列出；Unreal 业务工具仅在 unreal* adapter 连接时列出（health/capabilities/project.info 保留诊断）；`exposeDisconnectedEngineTools=true` 恢复旧行为；
 - 新增 `defaultToolProfile`：请求未显式带 profile 时使用默认 profile（推荐 `gateway` 或 `unity`），便于把 agent 默认上下文永久瘦身；为空保持完整列表；
-- 新增合并网关工具 `tools.catalog` / `tools.call` 与内置 `gateway` profile：5 个工具即可发现并调用所有允许的工具（`tools.catalog` 查名称/说明/schema，`tools.call` 传 `{name, arguments}`）；仍执行 `allowedTools` / `evalEnabled` / profile 门控。实测（dc 连接时）完整 234 工具约 16.4 万字符 ≈ 4.1 万 tokens；`gateway` 5 工具约 0.5k tokens，按需 catalog 再取 schema。`full` profile（`*`）可恢复完整列表；
+- 新增合并网关工具 `tools.catalog` / `tools.call` 与内置 `gateway` profile：6 个工具即可发现并调用所有允许的工具（含 `server.reconnect`；`tools.catalog` 查名称/说明/schema，`tools.call` 传 `{name, arguments}`）；仍执行 `allowedTools` / `evalEnabled` / profile 门控。实测（dc 连接时）完整约 236 工具 ≈ 4.1 万 tokens；`gateway` 6 工具约 0.6k tokens，按需 catalog 再取 schema。`full` profile（`*`）可恢复完整列表；
+- 新增 `server.reconnect` 工具与 `/reconnect` HTTP 端点：已连接时关闭活动 MCP 会话（客户端自动重连并刷新工具列表），未连接时安全无操作；`bridges=true` / `?bridges=1` 同时断开 bridge WebSocket（Unity 约 1.5s 自动重连）；
 - 后续可继续瘦身：把 hub 里的 Blender/Unreal 专属工具定义逐步迁回各自 adapter/插件，hub 只保留通用路由/权限/资源/搜索/记忆；按需用 profile 给不同 agent 只暴露所需工具。
 
 ## 7. 已知限制

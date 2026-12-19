@@ -129,7 +129,7 @@ export function isToolAllowedByPolicy(toolName: string, allowedTools: string[]):
 /** Built-in tool profiles; config toolProfiles can override/extend them. */
 export const BUILTIN_TOOL_PROFILES: Record<string, string[]> = {
   // Merged gateway: 5 tools expose every allowed tool via tools.catalog + tools.call.
-  gateway: ['server.status', 'bridge.list', 'bridge.call', 'tools.catalog', 'tools.call'],
+  gateway: ['server.status', 'server.reconnect', 'bridge.list', 'bridge.call', 'tools.catalog', 'tools.call'],
   minimal: ['server.*', 'bridge.list', 'bridge.call'],
   // Escape hatch: list everything (subject to allowedTools/evalEnabled/connection visibility).
   full: ['*'],
