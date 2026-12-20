@@ -76,6 +76,29 @@ Blender Action/manifest 脚本已在本机 Blender 5.2.0 `--background --factory
 - 常用入口：`uiforge.create_canvas` / `list_canvases`、`add_button` / `add_progress_bar` / `add_gauge` / `add_slot` / `add_stat_card`、`add_grid` / `add_stack` / `add_split`、`set_theme`、`export_screen` / `export_project`、`export_png` / `export_svg`、`preview`、`qa_screen`、`export_pbr_maps`；完整列表以 `tools.catalog` 为准。
 - 也支持人工 Studio：`uvx --from uiforge-mcp uiforge` 或 `uiforge-mcp combined`（与 MCP 共享同一 `.uiforge/` workspace）。
 - 说明：UIForge 是“本地生成/制作工具”，不是 GamRef 那种已上线游戏截图参考库；按用户要求只采用免费开源工具，已排除付费 GamRef 及托管式 GameFeelings，也未采用需要商业/外部依赖的 PhotoCraft 等工具。若需要参考素材，可另配 CC0 资源包（如 Kenney UI Pack）。
+## GameFeelings MCP（游戏 UI/玩法片段参考，免费托管服务）
+
+- 产品：https://www.gamefeelings.net （GitHub `prestonattebery/gamefeelings`；连接器/插件仓库 LICENSE 为 MIT，但截图库与托管服务不是开源代码）。
+- 远程 MCP：`https://gamefeelings.web.app/mcp`（Streamable HTTP）；未登录返回 `401`，OAuth 2.1 元数据正常；README 说明 **MCP 属于免费计划，额度每 5 小时重置**。
+- 认证：OAuth 浏览器登录，或无 OAuth 客户端用个人 token：`Authorization: Bearer gfk_…`（在 https://www.gamefeelings.net/settings 或 `/connect` 生成）。
+- 工具：`search_clips`、`get_clip`、`get_implementation_brief`、`list_games`、`list_saved_clips`、`list_collections`、`get_collection`、`list_notes`、`add_note`、`save_clip`、`list_skills`、`get_skill`、`list_assets`、`deploy_web_game` 等。
+- 定位：真实游戏 UI / 玩法片段参考（截图帧、笔记、实现参考包），与本地生成工具 UIForge 互补；不是 GamRef 那种结构化 Spec 库，也不是开源软件。
+- 本机接入：`config.json` 的 `mcpServers` 已加入 `gamefeelings` 条目，使用 hub 原生 Streamable HTTP adapter + `headers`（不需要 `mcp-remote`）；当前 `enabled:false`，因为 token 尚未填写：
+
+```json
+{
+  "name": "gamefeelings",
+  "transport": "streamable-http",
+  "url": "https://gamefeelings.web.app/mcp",
+  "headers": { "Authorization": "Bearer gfk_REPLACE_WITH_PERSONAL_TOKEN" },
+  "toolsPrefix": "gamefeelings",
+  "enabled": false
+}
+```
+
+  启用步骤：注册/登录免费账号 → 在 Settings/Connect 生成个人 token → 把本机 `config.json` 中 `gamefeelings.headers.Authorization` 的占位符替换为真实 token（token 不要提交/发聊天）→ 把 `enabled` 改为 `true` → 重启 hub。之后用 `tools.catalog({prefix:"gamefeelings"})` + `tools.call` 或 `?profile=gamefeelings`。
+- hub 默认 `gateway` 不列出 `gamefeelings.*`；新增内置 profile `gamefeelings: ['server.*','bridge.*','gamefeelings.*']`。图片结果（`get_clip` 等）会保存到 `mcp-media/` 并返回路径。
+- 当前未验证：无账号 token，仅验证端点 401/OAuth 元数据和 hub 配置；完成 token 后先测 `list_games`、`search_clips`。
 ## SimpleAIBrain（记忆系统）
 
 位置：`../SimpleAIBrain`（与 hub 同级，非本仓库代码）。hub 经 `src/pluginHost.ts` 动态加载 `<aiBrain.path>/dist/index.js`，对外提供 `memory.*` 工具（save/search/context/submit_session/stats/whoami/edit）。
@@ -84,3 +107,4 @@ Blender Action/manifest 脚本已在本机 Blender 5.2.0 `--background --factory
 - 加载失败 = 优雅降级：路径缺失、构建产物不存在或契约不符只记一条警告，hub 照常启动、只是没有 `memory.*`。配置见 [配置与安全](configuration.md)「aiBrain 插件」。
 - 记忆归属按身份隔离：`agent` 作用域只有同一身份可见，跨工作区内容不要共用身份存。
 - 凭据与数据已在 `.gitignore` 排除：`.brain.json`、`data/`、`member-credential.json`。
+
