@@ -67,30 +67,15 @@ Blender Action/manifest 脚本已在本机 Blender 5.2.0 `--background --factory
 
 所有写工具要求 `confirm=true` 或 `dryRun=true`；统一沿用 `evalEnabled`、`allowedTools`、显式 adapter 选择和不自动重试语义。`toolsPrefix` 指定前缀没有在线 `execute_python` 工具时会明确失败，不会静默切换到其他实例。真实破碎流水线实测记录见 [Unreal 破碎流水线](unreal-fracture-pipeline.md)。
 
-## GamRef MCP（游戏 UI 参考库，远程 MCP）
+## UIForge MCP（游戏 UI 本地设计/制作，MIT 开源）
 
-- 产品：https://gamref.com （GitHub `itsjcole/gamref-mcp` 仅为安装元数据，不含源码；官方 MCP Registry 名称 `com.gamref/gamref`、`io.github.itsjcole/gamref`）。
-- 远程 MCP 地址：`https://gamref.com/api/mcp`（Streamable HTTP + OAuth 2.1，动态客户端注册/PKCE，无 API Key 方式）。
-- 内容：10 万+ 已上线游戏 UI 截图 + 工程 Spec（Design Tokens、层级树、九宫格、状态机、引擎说明）；工具包括 `search_games`、`get_pattern_summary`、`find_patterns`、`list_game_screens`、`get_screen_spec`、`get_screen_image`、`get_game_style`、`get_reusable_components`、`get_game_flow`。
-- 限制：**远程 MCP 是 Pro 功能**（Project Pack $5.99/7 天、Monthly $9、Yearly $49、Lifetime Launch $59 起；以官网价格为准），免费仅能浏览网站；公平使用额度站点写 60 次/分、1500 次/日（中文 llms-zh 写 30 次/分、1000 次/日，按更保守值理解）。
-- 鉴权：未登录请求返回 `401` + `WWW-Authenticate: Bearer resource_metadata="https://gamref.com/.well-known/oauth-protected-resource"`；OAuth 元数据与端点正常。Glama 目录连接器最近两次健康检查显示异常（可能缺少可用测试 OAuth/Pro 凭证，不能仅据此判定服务不可用）。
-- 接入方式：hub 的 `mcpAdapter` 支持远程 Streamable HTTP，但当前尚未实现原生 OAuth 交互；默认用 `mcp-remote` 作为 OAuth stdio 代理，再由 hub 以 `mcpServers` 接入（工具前缀 `gamref`）：
-
-```json
-{
-  "name": "gamref",
-  "command": "D:/Program Files/nodejs/npx.cmd",
-  "args": ["-y", "mcp-remote@0.19.0", "https://gamref.com/api/mcp"],
-  "toolsPrefix": "gamref",
-  "enabled": false
-}
-```
-
-  首次启用需要：订阅 GamRef Pro → 把 `enabled` 改为 `true` 并重启 hub → 浏览器完成 OAuth（`mcp-remote` 会把 token 存在本机 `~/.mcp-auth`）→ hub adapter 拉取 `gamref.*` 工具。`enabled:false` 是避免未订阅/未授权时反复弹浏览器或重连噪声。
-- hub 默认 `gateway` 瘦身模式不会在 `tools/list` 列出 `gamref.*`；用 `tools.catalog({prefix:"gamref"})` + `tools.call`，或客户端请求 `?profile=gamref`。新增内置 profile：`gamref: ['server.*','bridge.*','gamref.*']`。
-- 图片结果：adapter 的 `get_screen_image` 等返回图片块时，hub 会保存到 `mcp-media/` 并返回本地路径（当前 hub 工具结果文本化，不内联图片）。
-- 替代方案：GameFeelings MCP（`https://gamefeelings.web.app/mcp`，免费计划 + OAuth 或个人 `Bearer gfk_…` token，工具 `search_clips`/`get_clip`/`get_implementation_brief` 等）更偏截图/视频参考；hub 的远程 adapter 已支持 `headers`，可跳过 `mcp-remote` 直接接入，但 GamRef 的 Spec 结构更适合工程实现。
-
+- 项目：https://github.com/TENETTE/uiforge-mcp （PyPI `uiforge-mcp` 0.17.0，MIT；内置字体为 SIL OFL-1.1）；100% 本地运行、无云调用；需要 Python 3.10+ 与 `uv`/`uvx`。
+- 定位：免费开源的本地 UI 设计工作室 + MCP，适合 HUD、按钮、进度条、槽位、面板、9-slice、PBR 材质、主题/状态/动画；可导出 Unity 6（UI Toolkit/uGUI C#）、Unreal Engine 5.5–5.8（UMG Python）、Godot 4、Roblox，以及 Web/桌面/素材。
+- 已接入 hub：本地 `config.json` 的 `mcpServers` 增加 `uiforge`：`D:/Program Files/Python311/Scripts/uvx.exe`，参数 `["uiforge-mcp","mcp","--toolset","game"]`，环境 `UIFORGE_MCP_GPU=cpu`（纯 CPU，无需 GPU 额外依赖），`toolsPrefix: "uiforge"`；重启 hub 后工具以 `uiforge.*` 注册。
+- 工具数量：game toolset 实测约 92 个，schema 约 15.5 万字符 ≈ 3.9 万 tokens；**默认 gateway 不会列出 `uiforge.*`**，请用 `tools.catalog({prefix:"uiforge"})` 筛选 + `tools.call` 按需调用；`?profile=uiforge` 可直接看但 token 占用大，不建议作为默认。
+- 常用入口：`uiforge.create_canvas` / `list_canvases`、`add_button` / `add_progress_bar` / `add_gauge` / `add_slot` / `add_stat_card`、`add_grid` / `add_stack` / `add_split`、`set_theme`、`export_screen` / `export_project`、`export_png` / `export_svg`、`preview`、`qa_screen`、`export_pbr_maps`；完整列表以 `tools.catalog` 为准。
+- 也支持人工 Studio：`uvx --from uiforge-mcp uiforge` 或 `uiforge-mcp combined`（与 MCP 共享同一 `.uiforge/` workspace）。
+- 说明：UIForge 是“本地生成/制作工具”，不是 GamRef 那种已上线游戏截图参考库；按用户要求只采用免费开源工具，已排除付费 GamRef 及托管式 GameFeelings，也未采用需要商业/外部依赖的 PhotoCraft 等工具。若需要参考素材，可另配 CC0 资源包（如 Kenney UI Pack）。
 ## SimpleAIBrain（记忆系统）
 
 位置：`../SimpleAIBrain`（与 hub 同级，非本仓库代码）。hub 经 `src/pluginHost.ts` 动态加载 `<aiBrain.path>/dist/index.js`，对外提供 `memory.*` 工具（save/search/context/submit_session/stats/whoami/edit）。

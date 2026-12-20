@@ -142,7 +142,7 @@ export const BUILTIN_TOOL_PROFILES: Record<string, string[]> = {
   blender: ['server.*', 'bridge.*', 'blender.*'],
   unreal: ['server.*', 'bridge.*', 'unreal.*'],
   houdini: ['server.*', 'bridge.*', 'houdini.*'],
-  gamref: ['server.*', 'bridge.*', 'gamref.*'],
+  uiforge: ['server.*', 'bridge.*', 'uiforge.*'],
   memory: ['server.*', 'bridge.*', 'memory.*'],
 };
 

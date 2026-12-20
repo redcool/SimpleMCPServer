@@ -8,10 +8,10 @@
 2. 需要完整工具名时调用 `bridge.list`（`detail=true` 才返回长列表）。
 3. 工具调用失败先看返回的 `hint`；常见错误的下一步见文末。
 4. 需要低延迟连续游玩时，用帧循环 + 桥侧攻略：`game.loop.start` → `game.loop.digest`（事件/UI/信号摘要）→ LLM 写 JSON 攻略并 `game.skill.save`/`run` → 桥帧循环执行 `game.skill.*`；见 [帧级游玩架构](frame-pilot.md)。攻略保存在 Unity 工程根目录 `AgentStrategies/`（与 Assets 同级）。
-5. 工具太多时可在请求上加 `?profile=<name>` 或请求头 `x-mcp-profile: <name>` 只暴露所需子集；内置预设 `gateway` / `minimal` / `full` / `unity` / `blender` / `unreal` / `houdini` / `gamref` / `memory`，也可在 `config.json` 的 `toolProfiles` 自定义/覆盖；`defaultToolProfile` 可设置未显式指定时的默认 profile（推荐 `gateway`）。未连接的 Blender/Unreal 业务工具默认不列出（`exposeDisconnectedEngineTools=true` 可恢复）。
+5. 工具太多时可在请求上加 `?profile=<name>` 或请求头 `x-mcp-profile: <name>` 只暴露所需子集；内置预设 `gateway` / `minimal` / `full` / `unity` / `blender` / `unreal` / `houdini` / `uiforge` / `memory`，也可在 `config.json` 的 `toolProfiles` 自定义/覆盖；`defaultToolProfile` 可设置未显式指定时的默认 profile（推荐 `gateway`）。未连接的 Blender/Unreal 业务工具默认不列出（`exposeDisconnectedEngineTools=true` 可恢复）。
 6. 合并/网关模式：`gateway` profile 只列出 `server.status`、`server.reconnect`、`bridge.list`、`bridge.call`、`tools.catalog`、`tools.call` 6 个工具。先用 `tools.catalog({prefix?,search?,detail?})` 查工具名与说明（`detail=true` 返回 inputSchema），再用 `tools.call({name, arguments})` 调用任意允许的工具。`tools.call` 仍受 `allowedTools`、`evalEnabled` 与当前 profile 嵌套限制（gateway 下可调用全部允许工具；普通 profile 下嵌套调用仍受该 profile 限制）。需要直接工具名时用 `?profile=full` 或具体 profile。
 7. 重连工具：`server.reconnect`（或 HTTP `POST /reconnect`）随时可调用——已连接时关闭活动 MCP 会话让客户端自动重连并刷新 `tools/list`；未连接时直接安全返回（计数 0）。需要同时让 bridge WebSocket 断开重连时传 `bridges=true` / `/reconnect?bridges=1`；Unity bridge 约 1.5 秒自动重连。
-8. 游戏 UI 参考：GamRef MCP（远程 Streamable HTTP + OAuth；Pro 功能）接入后工具以 `gamref.*` 注册。推荐先 `gamref.get_pattern_summary` 看跨游戏共识，再 `find_patterns`/`list_game_screens` 选 1–3 个示例，`get_screen_spec` 取工程 Spec，仅像素细节时 `get_screen_image`；不要凭模型记忆发明布局。未订阅/未授权时 adapter 默认 disabled；配置与调研见 [integrations.md](integrations.md)「GamRef MCP」。
+8. 游戏 UI 制作（免费开源）：UIForge MCP（MIT，本地运行，无云调用）通过 `mcpServers` 以 `uiforge.*` 工具注册。适合本地生成/编辑 HUD、按钮、进度条、槽位、面板、9-slice、PBR 材质并导出 Unity/Unreal/Godot；**工具较多（game toolset 约 92 个），默认 gateway 下请用 `tools.catalog({prefix:"uiforge"})` + `tools.call` 按需调用**，不要用完整 profile 把 3 万+ tokens 全部塞进上下文。详见 [integrations.md](integrations.md)「UIForge MCP」。
 
 ## 1. Unity / Godot 场景
 
