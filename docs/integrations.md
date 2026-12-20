@@ -67,6 +67,30 @@ Blender Action/manifest 脚本已在本机 Blender 5.2.0 `--background --factory
 
 所有写工具要求 `confirm=true` 或 `dryRun=true`；统一沿用 `evalEnabled`、`allowedTools`、显式 adapter 选择和不自动重试语义。`toolsPrefix` 指定前缀没有在线 `execute_python` 工具时会明确失败，不会静默切换到其他实例。真实破碎流水线实测记录见 [Unreal 破碎流水线](unreal-fracture-pipeline.md)。
 
+## GamRef MCP（游戏 UI 参考库，远程 MCP）
+
+- 产品：https://gamref.com （GitHub `itsjcole/gamref-mcp` 仅为安装元数据，不含源码；官方 MCP Registry 名称 `com.gamref/gamref`、`io.github.itsjcole/gamref`）。
+- 远程 MCP 地址：`https://gamref.com/api/mcp`（Streamable HTTP + OAuth 2.1，动态客户端注册/PKCE，无 API Key 方式）。
+- 内容：10 万+ 已上线游戏 UI 截图 + 工程 Spec（Design Tokens、层级树、九宫格、状态机、引擎说明）；工具包括 `search_games`、`get_pattern_summary`、`find_patterns`、`list_game_screens`、`get_screen_spec`、`get_screen_image`、`get_game_style`、`get_reusable_components`、`get_game_flow`。
+- 限制：**远程 MCP 是 Pro 功能**（Project Pack $5.99/7 天、Monthly $9、Yearly $49、Lifetime Launch $59 起；以官网价格为准），免费仅能浏览网站；公平使用额度站点写 60 次/分、1500 次/日（中文 llms-zh 写 30 次/分、1000 次/日，按更保守值理解）。
+- 鉴权：未登录请求返回 `401` + `WWW-Authenticate: Bearer resource_metadata="https://gamref.com/.well-known/oauth-protected-resource"`；OAuth 元数据与端点正常。Glama 目录连接器最近两次健康检查显示异常（可能缺少可用测试 OAuth/Pro 凭证，不能仅据此判定服务不可用）。
+- 接入方式：hub 的 `mcpAdapter` 支持远程 Streamable HTTP，但当前尚未实现原生 OAuth 交互；默认用 `mcp-remote` 作为 OAuth stdio 代理，再由 hub 以 `mcpServers` 接入（工具前缀 `gamref`）：
+
+```json
+{
+  "name": "gamref",
+  "command": "D:/Program Files/nodejs/npx.cmd",
+  "args": ["-y", "mcp-remote@0.19.0", "https://gamref.com/api/mcp"],
+  "toolsPrefix": "gamref",
+  "enabled": false
+}
+```
+
+  首次启用需要：订阅 GamRef Pro → 把 `enabled` 改为 `true` 并重启 hub → 浏览器完成 OAuth（`mcp-remote` 会把 token 存在本机 `~/.mcp-auth`）→ hub adapter 拉取 `gamref.*` 工具。`enabled:false` 是避免未订阅/未授权时反复弹浏览器或重连噪声。
+- hub 默认 `gateway` 瘦身模式不会在 `tools/list` 列出 `gamref.*`；用 `tools.catalog({prefix:"gamref"})` + `tools.call`，或客户端请求 `?profile=gamref`。新增内置 profile：`gamref: ['server.*','bridge.*','gamref.*']`。
+- 图片结果：adapter 的 `get_screen_image` 等返回图片块时，hub 会保存到 `mcp-media/` 并返回本地路径（当前 hub 工具结果文本化，不内联图片）。
+- 替代方案：GameFeelings MCP（`https://gamefeelings.web.app/mcp`，免费计划 + OAuth 或个人 `Bearer gfk_…` token，工具 `search_clips`/`get_clip`/`get_implementation_brief` 等）更偏截图/视频参考；hub 的远程 adapter 已支持 `headers`，可跳过 `mcp-remote` 直接接入，但 GamRef 的 Spec 结构更适合工程实现。
+
 ## SimpleAIBrain（记忆系统）
 
 位置：`../SimpleAIBrain`（与 hub 同级，非本仓库代码）。hub 经 `src/pluginHost.ts` 动态加载 `<aiBrain.path>/dist/index.js`，对外提供 `memory.*` 工具（save/search/context/submit_session/stats/whoami/edit）。
