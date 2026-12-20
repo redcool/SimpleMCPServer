@@ -7,6 +7,8 @@
     "rootDir": "src",
     "strict": true,
     "esModuleInterop": true,
+    "allowJs": true,
+    "checkJs": false,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "declaration": true,

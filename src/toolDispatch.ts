@@ -24,6 +24,7 @@ import { isUnrealModelTool, runUnrealModelTool } from './unreal/unrealModelTools
 import { searchWeb } from './websearch.js';
 import { getMergedTools } from './tools.js';
 import { requestMcpReconnect } from './mcpReconnect.js';
+import { callAssetVaultTool, getAssetVaultStatus, isAssetVaultTool } from './assetvault/host.js';
 import { SERVER_NAME, getServerVersion } from './version.js';
 
 /** 分发结果：text 为返回给客户端的文本；isError 表示工具级失败（非协议错误）。 */
@@ -247,6 +248,7 @@ async function dispatchToolCore(
         connectedForMs: Date.now() - info.connectedAt,
       })),
       conflicts: findBridgeToolConflicts(),
+      assetVault: getAssetVaultStatus(),
       adapters: getAdapterHealth(),
       brain: brain ? { loaded: true, name: brain.name, toolCount: brain.getTools().length } : { loaded: false },
     };
@@ -291,6 +293,11 @@ async function dispatchToolCore(
 
   if (toolName === 'web.search') {
     return { text: await webSearchToolText(args) };
+  }
+
+  // ── Built-in AssetVault (local public framework; root from config assetRoots / env) ──
+  if (isAssetVaultTool(toolName)) {
+    return await callAssetVaultTool(toolName, args);
   }
 
   // ── Curated Blender template tools (blender.rig.*, blender.anim.*, ...) ──

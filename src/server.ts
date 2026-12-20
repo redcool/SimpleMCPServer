@@ -37,6 +37,7 @@ import { handleABRequest } from './ab.js';
 import { startAdapters, stopAdapters, getAdapterHealth } from './mcpAdapter.js';
 import { dispatchTool, errorHint, toStructuredContent } from './toolDispatch.js';
 import { setMcpReconnectHandler } from './mcpReconnect.js';
+import { warmAssetVaultIndex } from './assetvault/host.js';
 import { listResourceDefinitions, readResourceText } from './resources.js';
 import { SERVER_NAME, getServerVersion } from './version.js';
 
@@ -871,6 +872,8 @@ export async function main(): Promise<void> {
 
   // ── Start external MCP adapters (BlenderMCP etc.) — non-fatal on failure ──
   await startAdapters(appCfg.mcpServers);
+  // ── Warm built-in AssetVault dynamic index (only when assetRoots / env configured) ──
+  void warmAssetVaultIndex();
 
   // ── Start listening ──
   httpServer.on('error', (err: Error) => {

@@ -9,6 +9,7 @@ import { getUnrealCapabilityTools } from './unreal/unrealCapabilityTools.js';
 import { getUnrealPipelineTools } from './unreal/unrealPipelineTools.js';
 import { getUnrealFractureTools } from './unreal/unrealFractureTools.js';
 import { getUnrealModelTools } from './unreal/unrealModelTools.js';
+import { getAssetVaultTools, isAssetVaultConfigured } from './assetvault/host.js';
 import type { ToolAnnotations } from './types.js';
 // ── Server-side tools (bridge management) ──
 
@@ -122,6 +123,14 @@ export function getMergedTools(profileName?: string): MergedTool[] {
     if (!isAllowed(tool.name)) continue;
     seen.add(tool.name);
     merged.push({ ...tool, inputSchema: tool.inputSchema ?? { type: 'object' } });
+  }
+  // Built-in AssetVault tools (public generic framework; root is local config/env only)
+  if (isAssetVaultConfigured()) {
+    for (const tool of getAssetVaultTools()) {
+      if (!isAllowed(tool.name) || seen.has(tool.name)) continue;
+      seen.add(tool.name);
+      merged.push({ ...tool, inputSchema: tool.inputSchema ?? { type: 'object' } });
+    }
   }
   // ai-brain plugin tools (memory.*) — M01 §3 #2:同一 allowedTools 门控
   const brain = getBrain();

@@ -99,6 +99,43 @@ Blender Action/manifest 脚本已在本机 Blender 5.2.0 `--background --factory
   启用步骤：注册/登录免费账号 → 在 Settings/Connect 生成个人 token → 把本机 `config.json` 中 `gamefeelings.headers.Authorization` 的占位符替换为真实 token（token 不要提交/发聊天）→ 把 `enabled` 改为 `true` → 重启 hub。之后用 `tools.catalog({prefix:"gamefeelings"})` + `tools.call` 或 `?profile=gamefeelings`。
 - hub 默认 `gateway` 不列出 `gamefeelings.*`；新增内置 profile `gamefeelings: ['server.*','bridge.*','gamefeelings.*']`。图片结果（`get_clip` 等）会保存到 `mcp-media/` 并返回路径。
 - 当前未验证：无账号 token，仅验证端点 401/OAuth 元数据和 hub 配置；完成 token 后先测 `list_games`、`search_clips`。
+## FTEngine MCP（外部 stdio adapter，`ftengine.*`）
+
+- 源码/手册位于工作室工作区（`../openGamePrj/FTEngine/mcp/cli.mjs` 与 `SimpleFileBrain/EngineDev/FTEngine_MCP接入与使用手册.md`），不属于本仓库；零第三方依赖、兼容 NDJSON 与 `Content-Length` 双帧。
+- 15 个实时工具（`--strip-prefix` 后由 hub 加 `ftengine.`）：`health`、`console.logs`、`console.exec`、`scene.tree`、`object.inspect`、`object.transform`、`object.set_visibility`、`camera.get`、`camera.set_pose`、`camera.focus_object`、`lighting.get`、`lighting.set_env`、`perf.snapshot`、`screenshot.capture`、`playmode.toggle`。
+- 浏览器端桥接默认 `127.0.0.1:45710`（仅 localhost），浏览器游戏/Demo 通过 `?ftmcp=1` 激活；未连接浏览器时 `ftengine.health` 仍诚实返回 `ok:true, connected:false`。
+- 本机 `config.json` 已加入标准 adapter 条目（路径按 `<WORKSPACE_ROOT>` 替换，勿入仓）：
+```json
+{
+  "name": "ftengine",
+  "command": "node",
+  "args": ["H:/aiworks/openGamePrj/FTEngine/mcp/cli.mjs", "--port", "45710", "--strip-prefix"],
+  "env": {
+    "FTENGINE_MCP_BRIDGE_PORT": "45710",
+    "FTENGINE_MCP_SCREENSHOT_DIR": "H:/aiworks/openGamePrj/FTEngine/tmp/mcp-screenshots"
+  },
+  "toolsPrefix": "ftengine",
+  "enabled": true
+}
+```
+- 内置 profile：`ftengine: ['server.*','bridge.*','ftengine.*']`。健康检查/回归测试见 `tests/ftengine_adapter.test.cjs`（使用临时端口 hub，不触碰 45678；CLI 缺失时跳过）。
+- 当前运行中的 45678 hub 在改动期间未强停；重启后才会加载该 adapter。
+
+## AssetVault（内置模块，`assetvault.*`）
+
+- **收编方式评估结论：内置模块**。AssetVault 是零第三方依赖的纯 Node 通用框架，无外部引擎进程；内置后可直接读取 hub 的 `assetRoots` 配置、动态扫描索引、复用 profile/gateway/结果预算，并避免额外 stdio 子进程和安装路径问题。
+- 已迁入 `src/assetvault/` 的**仅通用框架代码**（`AssetVaultIndexer.js`、`AssetVaultManifestHelpers.js`、`AssetVaultQueryEngine.js`、`GlbQuickAuditor.js`、`AssetVaultMcpServer.js`，加 hub 适配 `host.ts`）；**不包含任何私有资产文件、`SharedAssets` 目录或预生成索引**。
+- 本地资产根：`config.json` 的 `assetRoots`（字符串或数组，取第一个非空项）优先，其次环境变量 `FT_SHARED_ASSETS_ROOT`；本机配置指向 `H:/aiworks/openGamePrj/SharedAssets`（本地 ignored 配置，不入仓）。未配置时 `assetvault.*` 工具不列出，调用会明确提示未配置。
+- 启动时动态扫描（非阻塞预热）；索引结果只返回相对路径，不泄露宿主盘符；`audit_glb` 仅允许资产根内 `.glb`，并拦截 `..`/绝对路径/盘符/UNC/空字符等穿越。
+- 8 个内置工具：`assetvault.stats`、`assetvault.list_packs`、`assetvault.search`、`assetvault.get_bounds`、`assetvault.list_ui_sprites`、`assetvault.get_preview`、`assetvault.audit_glb`、`assetvault.reload_index`；内置 profile：`assetvault: ['server.*','bridge.*','assetvault.*']`。
+- 单测 `tests/assetvault.test.cjs` 使用临时合成资产夹具（不入仓私有数据），覆盖动态扫描、8 工具路由、GLB 审计、穿越拦截、未配置隐藏/拒绝。本机实测真实资产根：432 资产、392 GLB、120 UI 精灵、28 包、207 预览、0 warnings；`reload_index` 正常。
+
+## 免费 UI 参考与音频预留
+
+- **UIForge**（MIT，本地开源）已接入：`uiforge.*` 92 工具；默认 gateway 按需 `tools.catalog`/`tools.call`，profile `uiforge` 可选。适合生成/制作游戏 UI 并导出 Unity/Unreal/Godot。
+- **GameFeelings MCP**（免费托管层，仓库连接器 MIT、托管库/后端非开源）：`gamefeelings.*` 已配置为 `streamable-http` + 个人 token `Bearer gfk_…`（当前 `enabled:false`，等用户填 token）；适合真实游戏 UI/玩法片段参考，工具 `search_clips`/`get_clip`/`get_implementation_brief` 等。
+- **不接入付费 GamRef Pro**；也没有找到免费开源的“10 万+ 已上线游戏 UI 截图库”等价物；免费参考可额外使用 CC0 素材包（如 Kenney UI Pack）。
+- **音频/音乐（预留）**：YuE2 Studio 暂无官方 MCP，后续按 SoundGenPrj 的简化 CLI 信息再定协议；当前不猜测。扩展位：未来以标准 adapter（如 `mcpServers` 的 `toolsPrefix: "audio"` / `yue2`）接入，并在 `toolProfiles` 增加对应 profile；AssetVault 已内置 `audio`、`anim-library` 空槽位状态探测，目录为空时只返回 `reserved-empty`，无需改代码。
 ## SimpleAIBrain（记忆系统）
 
 位置：`../SimpleAIBrain`（与 hub 同级，非本仓库代码）。hub 经 `src/pluginHost.ts` 动态加载 `<aiBrain.path>/dist/index.js`，对外提供 `memory.*` 工具（save/search/context/submit_session/stats/whoami/edit）。
@@ -107,4 +144,5 @@ Blender Action/manifest 脚本已在本机 Blender 5.2.0 `--background --factory
 - 加载失败 = 优雅降级：路径缺失、构建产物不存在或契约不符只记一条警告，hub 照常启动、只是没有 `memory.*`。配置见 [配置与安全](configuration.md)「aiBrain 插件」。
 - 记忆归属按身份隔离：`agent` 作用域只有同一身份可见，跨工作区内容不要共用身份存。
 - 凭据与数据已在 `.gitignore` 排除：`.brain.json`、`data/`、`member-credential.json`。
+
 

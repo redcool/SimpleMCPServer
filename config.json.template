@@ -1,65 +1,89 @@
 {
-    "ip": "0.0.0.0",
-    "port": 45678,
-    "encryptionKey": "",
-    "encryption": false,
-    "evalEnabled": true,
-    "allowedIps": ["127.0.0.1", "::1"],
-    "authToken": "",
-    "allowedTools": [],
+  "ip": "0.0.0.0",
+  "port": 45678,
+  "encryptionKey": "",
+  "encryption": false,
+  "evalEnabled": true,
+  "allowedIps": [
+    "127.0.0.1",
+    "::1"
+  ],
+  "authToken": "",
+  "allowedTools": [],
   "toolProfiles": {},
   "exposeDisconnectedEngineTools": false,
   "defaultToolProfile": "",
-    "limits": {
-        "maxBodyBytes": 1048576,
-        "maxUploadBytes": 536870912,
-        "maxPromptChars": 32000,
-        "maxContextBytes": 262144,
-        "maxAiConcurrent": 4,
-        "maxToolArgsBytes": 262144,
-        "maxToolResultChars": 0
+  "assetRoots": "",
+  "limits": {
+    "maxBodyBytes": 1048576,
+    "maxUploadBytes": 536870912,
+    "maxPromptChars": 32000,
+    "maxContextBytes": 262144,
+    "maxAiConcurrent": 4,
+    "maxToolArgsBytes": 262144,
+    "maxToolResultChars": 0
+  },
+  "llm": {
+    "enabled": true,
+    "provider": "agnes",
+    "baseUrl": "https://apihub.agnes-ai.com/v1",
+    "apiKey": "YOUR_API_KEY_HERE",
+    "model": "agnes-2.0-flash",
+    "temperature": 0.7,
+    "maxTokens": 1024,
+    "fallbacks": []
+  },
+  "mcpServers": [
+    {
+      "name": "blender",
+      "command": "uvx",
+      "args": [
+        "blender-mcp@1.9.1"
+      ],
+      "toolsPrefix": "blender"
     },
-    "llm": {
-        "enabled": true,
-        "provider": "agnes",
-        "baseUrl": "https://apihub.agnes-ai.com/v1",
-        "apiKey": "YOUR_API_KEY_HERE",
-        "model": "agnes-2.0-flash",
-        "temperature": 0.7,
-        "maxTokens": 1024,
-        "fallbacks": []
-    },
-    "mcpServers": [
-        {
-            "name": "blender",
-            "command": "uvx",
-            "args": ["blender-mcp@1.9.1"],
-            "toolsPrefix": "blender"
-        },
-        {
-            "name": "unreal",
-            "transport": "streamable-http",
-            "url": "http://127.0.0.1:8000/mcp",
-            "toolsPrefix": "unreal",
-            "enabled": true
-        }
-    ],
-    "webSearch": {
-        "order": ["serper", "google", "bing", "ddg-html", "ddg-lite"],
-        "region": "zh-CN",
-        "serper": {
-            "apiKey": ""
-        },
-        "google": {
-            "apiKey": "",
-            "cx": ""
-        },
-        "providerTimeoutMs": 15000,
-        "cooldownMs": 60000
-    },
-    "aiBrain": {
-        "path": "../SimpleAIBrain",
-        "passiveLog": { "enabled": true, "tools": ["blender.*", "bridge.call", "unreal.*", "web.search"], "maxParamChars": 2048 },
-        "consolidation": { "schedule": "daily", "maxSessionsPerRun": 20 }
+    {
+      "name": "unreal",
+      "transport": "streamable-http",
+      "url": "http://127.0.0.1:8000/mcp",
+      "toolsPrefix": "unreal",
+      "enabled": true
     }
+  ],
+  "webSearch": {
+    "order": [
+      "serper",
+      "google",
+      "bing",
+      "ddg-html",
+      "ddg-lite"
+    ],
+    "region": "zh-CN",
+    "serper": {
+      "apiKey": ""
+    },
+    "google": {
+      "apiKey": "",
+      "cx": ""
+    },
+    "providerTimeoutMs": 15000,
+    "cooldownMs": 60000
+  },
+  "aiBrain": {
+    "path": "../SimpleAIBrain",
+    "passiveLog": {
+      "enabled": true,
+      "tools": [
+        "blender.*",
+        "bridge.call",
+        "unreal.*",
+        "web.search"
+      ],
+      "maxParamChars": 2048
+    },
+    "consolidation": {
+      "schedule": "daily",
+      "maxSessionsPerRun": 20
+    }
+  }
 }

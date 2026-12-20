@@ -88,6 +88,8 @@ export interface AppConfig {
   exposeDisconnectedEngineTools: boolean;
   /** Optional profile name used when a request has no ?profile= / x-mcp-profile. Empty = full tool list. */
   defaultToolProfile: string;
+  /** Local AssetVault root(s) for built-in assetvault.* tools; first non-empty entry wins. Falls back to FT_SHARED_ASSETS_ROOT. No private assets are stored in the repo. */
+  assetRoots?: string | string[];
   /** Resource limits for untrusted requests. */
   limits: { maxBodyBytes: number; maxUploadBytes: number; maxPromptChars: number; maxContextBytes: number; maxAiConcurrent: number; maxToolArgsBytes: number; maxToolResultChars?: number };
   llm: LLMConfig;
@@ -144,6 +146,8 @@ export const BUILTIN_TOOL_PROFILES: Record<string, string[]> = {
   houdini: ['server.*', 'bridge.*', 'houdini.*'],
   uiforge: ['server.*', 'bridge.*', 'uiforge.*'],
   gamefeelings: ['server.*', 'bridge.*', 'gamefeelings.*'],
+  ftengine: ['server.*', 'bridge.*', 'ftengine.*'],
+  assetvault: ['server.*', 'bridge.*', 'assetvault.*'],
   memory: ['server.*', 'bridge.*', 'memory.*'],
 };
 
@@ -176,6 +180,7 @@ export function loadAppConfig(): AppConfig {
     toolProfiles: { ...BUILTIN_TOOL_PROFILES },
     exposeDisconnectedEngineTools: false,
     defaultToolProfile: '',
+    assetRoots: '',
     limits: { maxBodyBytes: 1024 * 1024, maxUploadBytes: 512 * 1024 * 1024, maxPromptChars: 32_000, maxContextBytes: 256 * 1024, maxAiConcurrent: 4, maxToolArgsBytes: 256 * 1024, maxToolResultChars: 0 },
     llm: {
       enabled: false,
@@ -227,6 +232,11 @@ export function loadAppConfig(): AppConfig {
       toolProfiles: { ...BUILTIN_TOOL_PROFILES, ...sanitizeToolProfiles(raw.toolProfiles) },
       exposeDisconnectedEngineTools: raw.exposeDisconnectedEngineTools === true,
       defaultToolProfile: typeof raw.defaultToolProfile === 'string' ? raw.defaultToolProfile.trim().slice(0, 64) : '',
+      assetRoots: Array.isArray(raw.assetRoots)
+        ? (raw.assetRoots as unknown[]).filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim())
+        : typeof raw.assetRoots === 'string'
+          ? raw.assetRoots.trim()
+          : '',
       authToken: typeof raw.authToken === 'string' ? raw.authToken : '',
       webSearch: {
         ...defaults.webSearch,

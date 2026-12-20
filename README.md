@@ -103,6 +103,7 @@ http://127.0.0.1:45678/mcp-stream
   - Fracture：`unreal.fracture.export_meshes` / `export_vat` / `export_alembic` / `export_skeletal` / `manifest` / `validate`
   - Unreal 写操作统一要求 `confirm=true` 或 `dryRun=true`，且受 `evalEnabled` / `allowedTools` 门控
 - 可选 `toolProfiles` 命名工具子集：请求带 `?profile=<name>` 或 `x-mcp-profile: <name>` 裁剪 `tools/list` 并门控调用；内置 `gateway`/`minimal`/`full`/`unity`/`blender`/`unreal`/`memory` 预设，可在 config 覆盖/扩展；`defaultToolProfile` 可把默认上下文永久瘦身。`gateway` 用 `tools.catalog` + `tools.call` 把 200+ 工具合并为 6 个入口（含 `server.reconnect` 随时重连），约从 4 万 token 降到 0.6k（hub 瘦身，见 docs/configuration.md）
+- 已接入的扩展：FTEngine（`ftengine.*` 标准 stdio adapter，15 个实时场景/对象/相机/光照/性能/抓图工具）、AssetVault（内置通用资产库模块 `assetvault.*` 8 工具，`assetRoots`/`FT_SHARED_ASSETS_ROOT` 动态扫描本机资产，仓库不含私有资产/索引）、UIForge（MIT 本地 `uiforge.*`）、GameFeelings（免费托管 `gamefeelings.*`，待个人 token）与 Houdini（`houdini.*`，GUI/headless 自动路由）；详见 docs/integrations.md
 - 引擎专属工具按连接状态精简：默认只列出已连接 Blender/Unreal adapter 对应的 curated/业务工具（Unreal 三个诊断工具始终保留）；`exposeDisconnectedEngineTools=true` 可恢复完整列表
 
 ### Unreal 接入说明
