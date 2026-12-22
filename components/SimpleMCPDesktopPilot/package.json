@@ -1,0 +1,10 @@
+{
+  "name": "simple-mcp-desktop-pilot",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "Independent, default-off Desktop Pilot plugin for SimpleMcpServer (screen capture, safe input, SimpleInfer planning).",
+  "scripts": {
+    "test": "node --test test.mjs"
+  }
+}

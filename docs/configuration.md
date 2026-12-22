@@ -14,7 +14,7 @@
 | `allowedTools` | 工具名白名单（精确名或前缀通配，如 `scene.*`、`blender.rig.*`；`*` 表示全部） | 空数组表示不限制；非空时在工具列表与执行两侧同时生效 |
 | `toolProfiles` | 命名工具子集：`{ "slim": ["bridge.list","server.status"], "unity": ["server.*","game.*","input.*"] }`；模式规则同 `allowedTools` | 请求时用 `?profile=slim` 或请求头 `x-mcp-profile: slim` 选择；未指定则用 `defaultToolProfile` 或完整列表；未知 profile 返回空列表并拒绝调用。内置预设：`gateway`（6 个工具：server.status/server.reconnect/bridge.list/bridge.call/tools.catalog/tools.call）、`minimal`、`full`（`*` 完整列表）、`unity`、`blender`、`unreal`、`houdini`、`uiforge`、`gamefeelings`、`ftengine`、`assetvault`、`memory`；配置可覆盖或扩展同名 profile |
 | `assetRoots` | 字符串或字符串数组，默认空 | AssetVault 内置模块的本地资产根（取第一个非空项）；优先级高于环境变量 `FT_SHARED_ASSETS_ROOT`。只保存路径配置，不把私有资产/索引放进仓库；未配置时 `assetvault.*` 工具不列出 |
-| `desktopPilot` | 对象，默认 `{enabled:false,path:""}` | 独立 Desktop Pilot 插件（`../SimpleMCPDesktopPilot`）；仅 `enabled:true` 且提供 `path` 时加载，提供 `desktop.*` 工具；`gatewayUrl` 默认 `http://127.0.0.1:11435`；默认关闭/优雅降级 |
+| `desktopPilot` | 对象，默认 `{enabled:false,path:""}` | 独立 Desktop Pilot 插件（`components/SimpleMCPDesktopPilot`）；仅 `enabled:true` 且提供 `path` 时加载，提供 `desktop.*` 工具；`gatewayUrl` 默认 `http://127.0.0.1:11435`；默认关闭/优雅降级 |
 | `exposeDisconnectedEngineTools` | 布尔，默认 `false` | 默认只列出**已连接** adapter 的引擎专属工具：Blender curated 工具需有 blender* adapter 连接；Unreal 业务工具需有 unreal* adapter 连接（`unreal.health`/`capabilities`/`project.info` 始终保留用于探测）。设为 `true` 可恢复旧行为（无 adapter 也列出全部） |
 | `defaultToolProfile` | 字符串，默认空 | 请求未带 `?profile=` / `x-mcp-profile` 时使用的默认 profile 名；推荐 `"gateway"`（约 5 个工具/≈0.5k tokens）或 `"unity"`，空 = 完整工具列表。客户端需要完整列表时用 `?profile=full` 或 `x-mcp-profile: full` |
 | `evalEnabled` | 任意代码执行工具门控 | 建议不需要时设为 `false` |

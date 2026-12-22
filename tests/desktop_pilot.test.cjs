@@ -11,7 +11,7 @@ const path = require('node:path');
 const net = require('node:net');
 
 const ROOT = path.resolve(__dirname, '..');
-const PLUGIN_DIR = path.resolve(ROOT, '..', 'SimpleMCPDesktopPilot');
+const PLUGIN_DIR = path.join(ROOT, 'components', 'SimpleMCPDesktopPilot');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function getFreePort() {

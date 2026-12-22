@@ -1,0 +1,5 @@
+*.log
+*.hip
+*.pyc
+__pycache__/
+

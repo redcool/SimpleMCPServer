@@ -46,3 +46,5 @@ projects.json
 
 # Trash (deleted files are moved here per work discipline — never commit)
 .trash/
+
+/.trash/

@@ -1,0 +1,11 @@
+{
+  "name": "simple-infer",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "SimpleMcpServer shared local inference gateway (OpenAI-compatible, Ollama backend, profiles, queue, usage).",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test.mjs"
+  }
+}

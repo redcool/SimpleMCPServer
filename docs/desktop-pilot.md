@@ -1,11 +1,11 @@
 # Desktop Pilot 电脑控制插件（设计约定）
 
-> 状态：MVP 已落地于 sibling 组件 `../SimpleMCPDesktopPilot`（`contractVersion: 1`，默认关闭）；hub 通过 `src/desktopPilotHost.ts` 按 `config.desktopPilot.enabled:true` + `path` 加载。  
+> 状态：MVP 已落地于 hub 子目录组件 `components/SimpleMCPDesktopPilot`（`contractVersion: 1`，默认关闭）；hub 通过 `src/desktopPilotHost.ts` 按 `config.desktopPilot.enabled:true` + `path` 加载。  
 > 目标：给 SimpleMcpServer 提供可选的电脑控制能力（屏幕观察 + 鼠标键盘执行 + 本地/云端模型规划）；Unity 游戏仍由 Unity Bridge 负责。
 
 ## 1. 架构原则
 
-- **独立插件/组件**：拟放在与 hub 同级的独立目录（如 `../SimpleMCPDesktopPilot`，仓库名可再定），不把屏幕捕获、输入注入、模型调用和平台代码塞进 hub 核心。
+- **独立插件/组件**：放在 hub 仓库 `components/SimpleMCPDesktopPilot` 子目录（独立插件、独立运行生命周期，可独立启停），不把屏幕捕获、输入注入、模型调用和平台代码塞进 hub 核心。
 - **默认关闭**：类似 `aiBrain.path` 插件模式，hub 仅当本机配置显式启用并给出路径时加载；默认 `enabled:false` 或根本不配置 → 0 加载、0 工具、0 副作用。
 - **优雅降级**：插件缺失、路径错误、模型不可用、无权限时只记警告，hub 正常启动；工具不列出。
 - **插件拥有运行时**：高频截图/变化检测、输入执行、命令语法、本地模型客户端、任务状态、停止开关都在插件内；hub 只负责路由、认证、profile/gateway、审计与结果预算。
@@ -50,7 +50,7 @@
 ```json
 "desktopPilot": {
   "enabled": true,
-  "path": "H:/ai_works/SimpleMCPDesktopPilot",
+  "path": "components/SimpleMCPDesktopPilot",
   "gatewayUrl": "http://127.0.0.1:11435",
   "visionProfile": "vision",
   "maxSteps": 5,
