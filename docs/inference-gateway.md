@@ -1,7 +1,7 @@
 # 共享本地推理网关（Inference Gateway）设计约定
 
 > 目标：把“本地模型快速推理”做成独立、可被 Unity Bridge、Desktop Pilot 及其他组件共用的服务层；而不是每个组件各自加载模型、各自实现 Ollama/云端调用。  
-> 状态：设计约定；默认不启用，模型服务与客户端后续按阶段落地。
+> 状态：MVP 已落地于 sibling 组件 `../SimpleInfer`（`node server.mjs`，默认 `127.0.0.1:11435`，当前 Ollama `qwen3-vl:8b` 已实测）；Unity 薄客户端位于 `../SimpleMCPBridge_Unity/Runtime/Infer/SimpleInferClient.cs`（未运行 Unity 编译验证）；Desktop Pilot 已接入 `/v1/chat/completions` 视觉规划。
 
 ## 1. 结论
 

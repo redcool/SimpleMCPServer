@@ -90,6 +90,8 @@ export interface AppConfig {
   defaultToolProfile: string;
   /** Local AssetVault root(s) for built-in assetvault.* tools; first non-empty entry wins. Falls back to FT_SHARED_ASSETS_ROOT. No private assets are stored in the repo. */
   assetRoots?: string | string[];
+  /** Optional independent Desktop Pilot plugin (default off; enabled:true + path required). */
+  desktopPilot?: { enabled?: boolean; path?: string; dataDir?: string; gatewayUrl?: string; visionProfile?: string; maxSteps?: number; maxTokens?: number };
   /** Resource limits for untrusted requests. */
   limits: { maxBodyBytes: number; maxUploadBytes: number; maxPromptChars: number; maxContextBytes: number; maxAiConcurrent: number; maxToolArgsBytes: number; maxToolResultChars?: number };
   llm: LLMConfig;
@@ -148,6 +150,7 @@ export const BUILTIN_TOOL_PROFILES: Record<string, string[]> = {
   gamefeelings: ['server.*', 'bridge.*', 'gamefeelings.*'],
   ftengine: ['server.*', 'bridge.*', 'ftengine.*'],
   assetvault: ['server.*', 'bridge.*', 'assetvault.*'],
+  desktop: ['server.*', 'bridge.*', 'desktop.*'],
   memory: ['server.*', 'bridge.*', 'memory.*'],
 };
 
@@ -181,6 +184,7 @@ export function loadAppConfig(): AppConfig {
     exposeDisconnectedEngineTools: false,
     defaultToolProfile: '',
     assetRoots: '',
+    desktopPilot: { enabled: false, path: '' },
     limits: { maxBodyBytes: 1024 * 1024, maxUploadBytes: 512 * 1024 * 1024, maxPromptChars: 32_000, maxContextBytes: 256 * 1024, maxAiConcurrent: 4, maxToolArgsBytes: 256 * 1024, maxToolResultChars: 0 },
     llm: {
       enabled: false,

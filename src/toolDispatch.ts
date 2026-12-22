@@ -25,6 +25,7 @@ import { searchWeb } from './websearch.js';
 import { getMergedTools } from './tools.js';
 import { requestMcpReconnect } from './mcpReconnect.js';
 import { callAssetVaultTool, getAssetVaultStatus, isAssetVaultTool } from './assetvault/host.js';
+import { getDesktopPilot, isDesktopTool } from './desktopPilotHost.js';
 import { SERVER_NAME, getServerVersion } from './version.js';
 
 /** 分发结果：text 为返回给客户端的文本；isError 表示工具级失败（非协议错误）。 */
@@ -298,6 +299,17 @@ async function dispatchToolCore(
   // ── Built-in AssetVault (local public framework; root from config assetRoots / env) ──
   if (isAssetVaultTool(toolName)) {
     return await callAssetVaultTool(toolName, args);
+  }
+
+  // ── Desktop Pilot plugin (desktop.*) — default off, only when explicitly enabled ──
+  if (isDesktopTool(toolName)) {
+    const plugin = getDesktopPilot();
+    if (!plugin) throw new Error('Desktop Pilot plugin is not loaded (enable config.desktopPilot.enabled and set path, then restart hub)');
+    const result = await plugin.callTool(toolName, args);
+    return {
+      text: typeof result?.content === 'string' ? result.content : JSON.stringify(result?.content ?? {}),
+      ...(result?.isError ? { isError: true } : {}),
+    };
   }
 
   // ── Curated Blender template tools (blender.rig.*, blender.anim.*, ...) ──

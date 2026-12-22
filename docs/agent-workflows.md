@@ -8,7 +8,7 @@
 2. 需要完整工具名时调用 `bridge.list`（`detail=true` 才返回长列表）。
 3. 工具调用失败先看返回的 `hint`；常见错误的下一步见文末。
 4. 需要低延迟连续游玩时，用帧循环 + 桥侧攻略：`game.loop.start` → `game.loop.digest`（事件/UI/信号摘要）→ LLM 写 JSON 攻略并 `game.skill.save`/`run` → 桥帧循环执行 `game.skill.*`；见 [帧级游玩架构](frame-pilot.md)。攻略保存在 Unity 工程根目录 `AgentStrategies/`（与 Assets 同级）。
-5. 工具太多时可在请求上加 `?profile=<name>` 或请求头 `x-mcp-profile: <name>` 只暴露所需子集；内置预设 `gateway` / `minimal` / `full` / `unity` / `blender` / `unreal` / `houdini` / `uiforge` / `gamefeelings` / `ftengine` / `assetvault` / `memory`，也可在 `config.json` 的 `toolProfiles` 自定义/覆盖；`defaultToolProfile` 可设置未显式指定时的默认 profile（推荐 `gateway`）。未连接的 Blender/Unreal 业务工具默认不列出（`exposeDisconnectedEngineTools=true` 可恢复）。
+5. 工具太多时可在请求上加 `?profile=<name>` 或请求头 `x-mcp-profile: <name>` 只暴露所需子集；内置预设 `gateway` / `minimal` / `full` / `unity` / `blender` / `unreal` / `houdini` / `uiforge` / `gamefeelings` / `ftengine` / `assetvault` / `desktop` / `memory`，也可在 `config.json` 的 `toolProfiles` 自定义/覆盖；`defaultToolProfile` 可设置未显式指定时的默认 profile（推荐 `gateway`）。未连接的 Blender/Unreal 业务工具默认不列出（`exposeDisconnectedEngineTools=true` 可恢复）。
 6. 合并/网关模式：`gateway` profile 只列出 `server.status`、`server.reconnect`、`bridge.list`、`bridge.call`、`tools.catalog`、`tools.call` 6 个工具。先用 `tools.catalog({prefix?,search?,detail?})` 查工具名与说明（`detail=true` 返回 inputSchema），再用 `tools.call({name, arguments})` 调用任意允许的工具。`tools.call` 仍受 `allowedTools`、`evalEnabled` 与当前 profile 嵌套限制（gateway 下可调用全部允许工具；普通 profile 下嵌套调用仍受该 profile 限制）。需要直接工具名时用 `?profile=full` 或具体 profile。
 7. 重连工具：`server.reconnect`（或 HTTP `POST /reconnect`）随时可调用——已连接时关闭活动 MCP 会话让客户端自动重连并刷新 `tools/list`；未连接时直接安全返回（计数 0）。需要同时让 bridge WebSocket 断开重连时传 `bridges=true` / `/reconnect?bridges=1`；Unity bridge 约 1.5 秒自动重连。
 8. 游戏 UI 制作（免费开源）：UIForge MCP（MIT，本地运行，无云调用）通过 `mcpServers` 以 `uiforge.*` 工具注册。适合本地生成/编辑 HUD、按钮、进度条、槽位、面板、9-slice、PBR 材质并导出 Unity/Unreal/Godot；**工具较多（game toolset 约 92 个），默认 gateway 下请用 `tools.catalog({prefix:"uiforge"})` + `tools.call` 按需调用**，不要用完整 profile 把 3 万+ tokens 全部塞进上下文。详见 [integrations.md](integrations.md)「UIForge MCP」。
@@ -16,6 +16,8 @@
 10. FTEngine（外部 stdio adapter）：15 个实时工具 `ftengine.*`，先调用 `ftengine.health` 看桥接/浏览器会话状态；浏览器游戏/Demo 加 `?ftmcp=1` 连接 `127.0.0.1:45710`。未连接浏览器时 health 仍返回 `ok:true, connected:false`。详见 [integrations.md](integrations.md)「FTEngine MCP」。
 11. AssetVault（内置模块，`assetvault.*`）：只有配置了本机 `assetRoots` 或 `FT_SHARED_ASSETS_ROOT` 才列出；8 个工具（stats/list_packs/search/get_bounds/list_ui_sprites/get_preview/audit_glb/reload_index）。所有返回路径均为相对路径；不要把私有资产或本地索引提交入仓；详见 [integrations.md](integrations.md)「AssetVault」。
 12. 音频/音乐：YuE2 Studio 暂无官方 MCP，等待 SoundGenPrj 简化 CLI 信息后再接入；当前不猜测协议，预留标准 adapter/profile 扩展位。
+13. Desktop Pilot（独立插件，默认关闭）：配置 `desktopPilot.enabled:true` + `path` 并重启 hub 后出现 `desktop.*` 工具；默认 `dry-run`，`drive` 需 `set_mode({mode:"drive",confirm:true})`；`task.run` 需本机 SimpleInfer 网关运行。Unity Bridge 仍负责游戏内控制。
+14. 共享本地推理（SimpleInfer）：独立 sidecar，默认 `http://127.0.0.1:11435`，profile `fast/vision/planner/embed`；Unity Bridge 用 `SimpleInferClient.cs` 薄客户端直连，不经过 hub 热路径；详见 `docs/inference-gateway.md`。
 
 ## 1. Unity / Godot 场景
 

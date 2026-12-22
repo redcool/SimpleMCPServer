@@ -1,6 +1,6 @@
 # Desktop Pilot 电脑控制插件（设计约定）
 
-> 状态：设计已确定，独立插件默认不加载；后续按阶段落地。  
+> 状态：MVP 已落地于 sibling 组件 `../SimpleMCPDesktopPilot`（`contractVersion: 1`，默认关闭）；hub 通过 `src/desktopPilotHost.ts` 按 `config.desktopPilot.enabled:true` + `path` 加载。  
 > 目标：给 SimpleMcpServer 提供可选的电脑控制能力（屏幕观察 + 鼠标键盘执行 + 本地/云端模型规划）；Unity 游戏仍由 Unity Bridge 负责。
 
 ## 1. 架构原则
@@ -11,7 +11,7 @@
 - **插件拥有运行时**：高频截图/变化检测、输入执行、命令语法、本地模型客户端、任务状态、停止开关都在插件内；hub 只负责路由、认证、profile/gateway、审计与结果预算。
 - **工具前缀**：`desktop.*`（待定，可配置 `toolsPrefix`），独立 profile（`desktop: ['server.*','bridge.*','desktop.*']`），默认 gateway 仍只 6 工具。
 
-## 2. 拟提供的工具（MVP）
+## 2. 已提供的工具（MVP，Windows）
 
 - `desktop.status`：插件状态、当前模式、模型/后端、是否可截图/可输入；
 - `desktop.observe`：捕获屏幕/窗口（默认缩放、变化检测、可选返回图片路径）；
@@ -44,6 +44,21 @@
 - **SimpleMCPBridge_Unity**：游戏内控制首选（内存状态、虚拟输入、帧级 `game.loop`/`game.skill`）；Desktop Pilot 用于无 Bridge 的桌面/窗口应用；
 - **SimpleAIBrain**：桌面任务历史/技能/偏好的记忆可复用 `memory.*`；
 - **SimpleMCPBridge_Houdini / FTEngine / AssetVault / UIForge / GameFeelings**：继续通过现有 adapter/内置模块接入，互不影响。
+
+## 5.1 本机启用方式（默认关闭）
+
+```json
+"desktopPilot": {
+  "enabled": true,
+  "path": "H:/ai_works/SimpleMCPDesktopPilot",
+  "gatewayUrl": "http://127.0.0.1:11435",
+  "visionProfile": "vision",
+  "maxSteps": 5,
+  "maxTokens": 800
+}
+```
+
+未写或 `enabled:false` 时 hub 不加载插件、不产生 `desktop.*` 工具；启用后需重启 hub（工具在 `desktop` / `full` profile 可见，默认 gateway 仍 6 工具）。
 
 ## 6. 分阶段
 

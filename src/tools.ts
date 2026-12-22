@@ -10,6 +10,7 @@ import { getUnrealPipelineTools } from './unreal/unrealPipelineTools.js';
 import { getUnrealFractureTools } from './unreal/unrealFractureTools.js';
 import { getUnrealModelTools } from './unreal/unrealModelTools.js';
 import { getAssetVaultTools, isAssetVaultConfigured } from './assetvault/host.js';
+import { getDesktopPilot } from './desktopPilotHost.js';
 import type { ToolAnnotations } from './types.js';
 // ── Server-side tools (bridge management) ──
 
@@ -130,6 +131,15 @@ export function getMergedTools(profileName?: string): MergedTool[] {
       if (!isAllowed(tool.name) || seen.has(tool.name)) continue;
       seen.add(tool.name);
       merged.push({ ...tool, inputSchema: tool.inputSchema ?? { type: 'object' } });
+    }
+  }
+  // Desktop Pilot plugin tools (desktop.*) — only present when explicitly enabled
+  const desktopPilot = getDesktopPilot();
+  if (desktopPilot) {
+    for (const tool of desktopPilot.getTools()) {
+      if (!isAllowed(tool.name) || seen.has(tool.name)) continue;
+      seen.add(tool.name);
+      merged.push({ ...tool, inputSchema: tool.inputSchema ?? { type: 'object' }, annotations: tool.annotations as ToolAnnotations | undefined });
     }
   }
   // ai-brain plugin tools (memory.*) — M01 §3 #2:同一 allowedTools 门控

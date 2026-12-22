@@ -38,6 +38,7 @@ import { startAdapters, stopAdapters, getAdapterHealth } from './mcpAdapter.js';
 import { dispatchTool, errorHint, toStructuredContent } from './toolDispatch.js';
 import { setMcpReconnectHandler } from './mcpReconnect.js';
 import { warmAssetVaultIndex } from './assetvault/host.js';
+import { initDesktopPilot, shutdownDesktopPilot } from './desktopPilotHost.js';
 import { listResourceDefinitions, readResourceText } from './resources.js';
 import { SERVER_NAME, getServerVersion } from './version.js';
 
@@ -76,6 +77,8 @@ export async function main(): Promise<void> {
 
   // ── ai-brain 插件(M01 §3 #1):配置驱动加载;失败只降级 ──
   await initBrain(getServerVersion());
+  // ── Desktop Pilot 独立插件：默认关闭；显式 enabled+path 才加载 ──
+  await initDesktopPilot(getServerVersion());
 
   // ── MCP Server factory: one instance per connected transport ──
   // The MCP SDK allows ONE transport per Protocol instance, so each session
@@ -920,7 +923,7 @@ export async function main(): Promise<void> {
     for (const [_id, info] of bridges) {
       try { info.ws.close(); } catch { /* already closed */ }
     }
-    await Promise.allSettled([shutdownBrain(), stopAdapters()]);
+    await Promise.allSettled([shutdownBrain(), shutdownDesktopPilot(), stopAdapters()]);
     await new Promise<void>((resolve) => {
       try { httpServer.close(() => resolve()); } catch { resolve(); }
     });
