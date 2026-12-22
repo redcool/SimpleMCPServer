@@ -177,6 +177,84 @@ def tool_node_disconnect(args):
     return {"ok": True, "path": dst.path(), "inputIndex": input_index}
 
 
+def tool_node_rename(args):
+    _require_hou()
+    n = _node(args.get("path", ""))
+    new_name = _s(args.get("name", ""))
+    if not new_name:
+        return {"ok": False, "error": "name is required"}
+    if "/" in new_name:
+        return {"ok": False, "error": "name must not contain '/'"}
+    old_path = n.path()
+    n.setName(new_name)
+    return {"ok": True, "oldPath": old_path, "path": n.path(), "name": n.name()}
+
+
+def tool_node_flags(args):
+    _require_hou()
+    n = _node(args.get("path", ""))
+    mapping = {
+        "bypass": "Bypass",
+        "display": "Display",
+        "render": "Render",
+        "template": "Template",
+        "lock": "Lock",
+        "select": "Selectable",
+    }
+    changed = []
+    for key, attr in mapping.items():
+        if key not in args or args.get(key) is None:
+            continue
+        flag = getattr(hou.nodeFlag, attr, None)
+        if flag is None:
+            continue
+        n.setGenericFlag(flag, bool(args.get(key)))
+        changed.append(key)
+    flags = {}
+    for key, attr in mapping.items():
+        flag = getattr(hou.nodeFlag, attr, None)
+        if flag is not None:
+            try:
+                flags[key] = bool(n.isGenericFlagSet(flag))
+            except Exception:
+                flags[key] = None
+    return {"ok": True, "path": n.path(), "changed": changed, "flags": flags}
+
+
+def tool_node_list_types(args):
+    _require_hou()
+    category_name = _s(args.get("category", "")).lower()
+    search = _s(args.get("search", "")).lower()
+    limit = max(1, min(int(args.get("limit", 100)), 1000))
+    cats = hou.nodeTypeCategories()
+    out = []
+    truncated = False
+    for cat_name in sorted(cats.keys()):
+        cat = cats[cat_name]
+        if category_name and category_name not in cat_name.lower():
+            continue
+        try:
+            ntypes = cat.nodeTypes()
+        except Exception:
+            continue
+        for type_name in sorted(ntypes.keys()):
+            if search and search not in type_name.lower():
+                continue
+            if len(out) >= limit:
+                truncated = True
+                break
+            nt = ntypes[type_name]
+            item = {"name": type_name, "category": cat_name}
+            try:
+                item["description"] = nt.description()
+            except Exception:
+                pass
+            out.append(item)
+        if truncated:
+            break
+    return {"ok": True, "count": len(out), "truncated": truncated, "types": out}
+
+
 def tool_node_info(args):
     _require_hou()
     n = _node(args.get("path", ""))
@@ -323,6 +401,34 @@ def tool_geometry_points(args):
     return {"ok": True, "path": n.path(), "total": len(points), "offset": offset, "points": out}
 
 
+def tool_geometry_prims(args):
+    _require_hou()
+    n = _node(args.get("path", ""))
+    try:
+        n.cook(force=True)
+    except Exception:
+        pass
+    geo = n.geometry()
+    if geo is None:
+        return {"ok": False, "error": "node has no geometry: " + n.path()}
+    prims = geo.prims()
+    offset = max(0, int(args.get("offset", 0)))
+    limit = max(1, min(int(args.get("limit", 100)), 1000))
+    out = []
+    for i, prim in enumerate(prims[offset:offset + limit], start=offset):
+        item = {"index": i, "vertices": len(prim.vertices())}
+        try:
+            item["type"] = str(prim.type())
+        except Exception:
+            pass
+        try:
+            item["closed"] = bool(prim.isClosed())
+        except Exception:
+            pass
+        out.append(item)
+    return {"ok": True, "path": n.path(), "total": len(prims), "offset": offset, "prims": out}
+
+
 def tool_execute_python(args):
     _require_hou()
     code = args.get("code", "")
@@ -365,12 +471,16 @@ TOOLS = [
     ("node.connect", "Connect output of one node to input of another.", {"from": {"type": "string"}, "to": {"type": "string"}, "inputIndex": {"type": "integer"}, "outputIndex": {"type": "integer"}}, ["from", "to"], "write"),
     ("node.disconnect", "Disconnect an input.", {"path": {"type": "string"}, "inputIndex": {"type": "integer"}}, ["path"], "write"),
     ("node.info", "Node type, inputs/outputs, errors and warnings.", {"path": {"type": "string"}}, ["path"], "readOnly"),
+    ("node.rename", "Rename a node (keeps its parent).", {"path": {"type": "string"}, "name": {"type": "string"}}, ["path", "name"], "write"),
+    ("node.flags", "Set/get node flags (bypass/display/render/template/lock/selectable).", {"path": {"type": "string"}, "bypass": {"type": "boolean"}, "display": {"type": "boolean"}, "render": {"type": "boolean"}, "template": {"type": "boolean"}, "lock": {"type": "boolean"}, "select": {"type": "boolean"}}, ["path"], "write"),
+    ("node.list_types", "Discover installed Houdini node types by category and keyword.", {"category": {"type": "string"}, "search": {"type": "string"}, "limit": {"type": "integer"}}, [], "readOnly"),
     ("parm.list", "List parameters of a node.", {"path": {"type": "string"}, "nameContains": {"type": "string"}, "limit": {"type": "integer"}}, ["path"], "readOnly"),
     ("parm.get", "Get a parameter value.", {"path": {"type": "string"}, "name": {"type": "string"}}, ["path", "name"], "readOnly"),
     ("parm.set", "Set a parameter value.", {"path": {"type": "string"}, "name": {"type": "string"}, "value": {}}, ["path", "name", "value"], "write"),
     ("node.cook", "Cook a node and return errors/warnings.", {"path": {"type": "string"}}, ["path"], "write"),
     ("geometry.info", "Geometry counts, bounds and attributes.", {"path": {"type": "string"}}, ["path"], "readOnly"),
     ("geometry.points", "Point positions (offset/limit).", {"path": {"type": "string"}, "offset": {"type": "integer"}, "limit": {"type": "integer"}}, ["path"], "readOnly"),
+    ("geometry.prims", "Primitive summary (type/vertices/closed), paginated.", {"path": {"type": "string"}, "offset": {"type": "integer"}, "limit": {"type": "integer"}}, ["path"], "readOnly"),
     ("execute_python", "Execute arbitrary Python in the Houdini session (requires evalEnabled).", {"code": {"type": "string"}}, ["code"], "write"),
 ]
 
@@ -385,12 +495,16 @@ TOOL_FUNCS = {
     "node.connect": tool_node_connect,
     "node.disconnect": tool_node_disconnect,
     "node.info": tool_node_info,
+    "node.rename": tool_node_rename,
+    "node.flags": tool_node_flags,
+    "node.list_types": tool_node_list_types,
     "parm.list": tool_parm_list,
     "parm.get": tool_parm_get,
     "parm.set": tool_parm_set,
     "node.cook": tool_node_cook,
     "geometry.info": tool_geometry_info,
     "geometry.points": tool_geometry_points,
+    "geometry.prims": tool_geometry_prims,
     "execute_python": tool_execute_python,
 }
 

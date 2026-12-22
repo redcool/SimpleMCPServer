@@ -58,9 +58,10 @@ Invoke-RestMethod http://127.0.0.1:28111/health
 
 ## 工具（原始名；hub 加 `houdini.` 前缀）
 
-`health`、`scene.new`、`file.open`、`file.save`、`node.list`、`node.create`、`node.delete`、`node.connect`、`node.disconnect`、`node.info`、`node.cook`、`parm.list`、`parm.get`、`parm.set`、`geometry.info`、`geometry.points`、`execute_python`
+`health`、`scene.new`、`file.open`、`file.save`、`node.list`、`node.create`、`node.delete`、`node.connect`、`node.disconnect`、`node.info`、`node.rename`、`node.flags`、`node.list_types`、`node.cook`、`parm.list`、`parm.get`、`parm.set`、`geometry.info`、`geometry.points`、`geometry.prims`、`execute_python`
 
 - 每个工具返回 JSON 文本；错误返回 `isError` + traceback。
+- Houdini 22 新增发现/编辑工具：`node.list_types`（按分类/关键词发现新节点类型）、`node.rename`、`node.flags`（bypass/display/render/template/lock/selectable）、`geometry.prims`（图元分页摘要）。USD/Solaris、Karma 渲染、PDG/HDA 等高级能力目前仍可通过 `execute_python` 访问，后续需要时再增加受控专用工具。
 - `execute_python` 在 hub 侧按名称 `.execute_python` 受 `evalEnabled` 门控（关闭时隐藏并拒绝）。
 - GUI bridge 只监听 `127.0.0.1:28111`；端口用环境变量 `HOUDINI_GUI_BRIDGE_PORT` 修改，adapter 地址用 `HOUDINI_MCP_GUI_URL` 或 `--gui-url` 修改。
 
