@@ -18,7 +18,9 @@ function loadConfig() {
     ollamaUrl: 'http://127.0.0.1:11434',
     timeoutMs: 180000,
     maxConcurrent: 1,
-    profiles: { fast: 'qwen3-vl:8b', vision: 'qwen3-vl:8b', planner: 'qwen3-vl:8b', embed: '' },
+    keepAlive: '15m',
+    warmupProfiles: ['fast', 'vision'],
+    profiles: { fast: 'qwen2.5:1.5b', vision: 'qwen2.5vl:3b', 'vision-hq': 'qwen3-vl:8b', planner: 'qwen3-vl:8b', embed: '' },
   };
   let fileCfg = {};
   try {
@@ -181,7 +183,7 @@ async function handleChat(req, res) {
   if (typeof body.top_p === 'number') options.top_p = body.top_p;
   if (typeof body.max_tokens === 'number') options.num_predict = body.max_tokens;
   else if (typeof body.max_completion_tokens === 'number') options.num_predict = body.max_completion_tokens;
-  const ollamaBody = { model, messages, stream: body.stream === true, think: body.think === undefined ? false : body.think };
+  const ollamaBody = { model, messages, stream: body.stream === true, think: body.think === undefined ? false : body.think, keep_alive: cfg.keepAlive || '15m' };
   if (Object.keys(options).length) ollamaBody.options = options;
   if (body.response_format?.type === 'json_object') ollamaBody.format = 'json';
   else if (body.response_format?.type === 'json_schema' && body.response_format.json_schema?.schema) ollamaBody.format = body.response_format.json_schema.schema;
@@ -308,6 +310,15 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(cfg.port, cfg.host, () => {
   console.log(`[simple-infer] listening http://${cfg.host}:${cfg.port} backend=${cfg.ollamaUrl} profiles=${JSON.stringify(cfg.profiles)}`);
+  // Warm configured profiles in the background so the first real request does not pay full cold-load latency.
+  for (const profile of Array.isArray(cfg.warmupProfiles) ? cfg.warmupProfiles : []) {
+    const model = cfg.profiles[profile];
+    if (!model) continue;
+    ollamaFetch('/api/chat', { model, messages: [{ role: 'user', content: 'OK' }], stream: false, options: { num_predict: 1 }, keep_alive: cfg.keepAlive || '15m' }, 300000)
+      .then((r) => r.json())
+      .then(() => console.log(`[simple-infer] warmup ok profile=${profile} model=${model}`))
+      .catch((e) => console.error(`[simple-infer] warmup failed profile=${profile}: ${e.message}`));
+  }
 });
 
 function shutdown() { try { server.close(); } catch { /* ignore */ } process.exit(0); }
