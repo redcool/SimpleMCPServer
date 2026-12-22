@@ -63,12 +63,22 @@ switch ($type) {
   }
   'press' {
     $key = ([string]$action.key).ToLowerInvariant()
-    $vk = @{ enter = 0x0D; esc = 0x1B; escape = 0x1B; tab = 0x09; space = 0x20; backspace = 0x08; delete = 0x2E; up = 0x26; down = 0x28; left = 0x25; right = 0x27; home = 0x24; end = 0x23; pageup = 0x21; pagedown = 0x22 }
-    if ($vk.ContainsKey($key)) { $code = [byte]$vk[$key] }
-    elseif ($key.Length -eq 1) { $code = [byte][char]::ToUpperInvariant($key[0]) }
-    else { throw "unsupported key: $key" }
+    $vk = @{ enter = 0x0D; esc = 0x1B; escape = 0x1B; tab = 0x09; space = 0x20; backspace = 0x08; delete = 0x2E; up = 0x26; down = 0x28; left = 0x25; right = 0x27; home = 0x24; end = 0x23; pageup = 0x21; pagedown = 0x22; ctrl = 0x11; control = 0x11; alt = 0x12; shift = 0x10; win = 0x5B; lwin = 0x5B; f5 = 0x74; f11 = 0x7A; f12 = 0x7B }
+    $parts = $key -split '\+'
+    $main = $parts[-1]
+    $mods = @()
+    if ($parts.Length -gt 1) {
+      foreach ($m in $parts[0..($parts.Length - 2)]) {
+        if ($vk.ContainsKey($m)) { $mods += [byte]$vk[$m] } else { throw "unsupported modifier: $m" }
+      }
+    }
+    if ($vk.ContainsKey($main)) { $code = [byte]$vk[$main] }
+    elseif ($main.Length -eq 1) { $code = [byte][char]::ToUpperInvariant($main[0]) }
+    else { throw "unsupported key: $main" }
+    foreach ($m in $mods) { [DesktopPilotNative]::keybd_event($m, 0, 0, [UIntPtr]::Zero) }
     [DesktopPilotNative]::keybd_event($code, 0, 0, [UIntPtr]::Zero)
     [DesktopPilotNative]::keybd_event($code, 0, 2, [UIntPtr]::Zero)
+    for ($i = $mods.Count - 1; $i -ge 0; $i--) { [DesktopPilotNative]::keybd_event($mods[$i], 0, 2, [UIntPtr]::Zero) }
     $result.key = $key
   }
   'wait' {
