@@ -1,3 +1,7 @@
 [simple-infer] listening http://127.0.0.1:11435 backend=http://127.0.0.1:11434 profiles={"fast":"qwen2.5:1.5b","vision":"qwen2.5vl:3b","vision-hq":"qwen3-vl:8b","planner":"qwen3-vl:8b","embed":""}
 [simple-infer] warmup ok profile=fast model=qwen2.5:1.5b
 [simple-infer] warmup ok profile=vision model=qwen2.5vl:3b
+[simple-infer] client=bench profile=fast ms=38 in=34 out=2
+[simple-infer] client=bench profile=fast ms=21 in=34 out=2
+[simple-infer] client=bench profile=vision ms=1279 in=2093 out=32
+[simple-infer] client=desktop-pilot profile=vision ms=941 in=2162 out=14

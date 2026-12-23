@@ -5,7 +5,7 @@ SimpleMcpServer 的独立插件（contractVersion 1），通过 hub 配置 `desk
 ## 能力（Windows 优先 MVP）
 
 - `desktop.status`：模式、网关、任务状态
-- `desktop.observe`：本地屏幕截图到 `data/screenshots/`（PowerShell + System.Drawing）；默认按 `captureMaxWidth`（默认 1280，0 关闭）等比缩放以降低视觉 token，并返回 `width/height/originalWidth/originalHeight/scale/screenLeft/screenTop`；`desktop.act` 中带 `space:"image"` 的 `move/click` 会自动映射回实际屏幕坐标，不写 `space` 则按实际屏幕坐标处理
+- `desktop.observe`：本地截图到 `data/screenshots/`（PowerShell + System.Drawing）；默认裁剪**当前活动窗口**（`captureScope:"activeWindow"`，可传 `scope:"screen"` 或配置 `captureScope:"screen"` 切全屏，失败自动回退全屏）；默认按 `captureMaxWidth`（默认 1280，0 关闭）等比缩放以降低视觉 token，并返回 `width/height/originalWidth/originalHeight/scale/screenLeft/screenTop/scope/windowTitle`；`desktop.act` 中带 `space:"image"` 的 `move/click` 会自动映射回实际屏幕坐标，不写 `space` 则按实际屏幕坐标处理
 - `desktop.set_mode`：`dry-run`（默认）/`background`/`guide`/`drive`；切到 `drive` 需要 `confirm:true`
 - `desktop.act`：受控动作数组（`move/click/scroll/type/press/wait`）；非 drive 只返回计划
 - `desktop.task.run`：截图（缩放）→ SimpleInfer 规划（JSON，坐标用 `space:"image"`）→ 映射执行循环（异步，`taskId`）
