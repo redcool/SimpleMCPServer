@@ -16,6 +16,7 @@ SimpleMcpServer 的独立插件（contractVersion 1），通过 hub 配置 `desk
 - 默认 `dry-run`，不会移动鼠标/发送键盘；
 - `drive` 必须显式 `desktop.set_mode({mode:"drive",confirm:true})`，并默认只授予 **120 秒时间受限租约**（`leaseSeconds` 可设 5–600），到期自动回到 `dry-run`；
 - `drive` 期间启动非阻塞 `guard.ps1`：只通过 `GetAsyncKeyState` 观察 **Esc**，不安装键盘钩子、不吞任何键鼠事件；用户按 Esc 即写入停止标记、立即停止任务并回到 `dry-run`，不会独占键盘；
+- `drive` 期间同时显示**桌面顶层占用提示窗口**（`overlay.ps1`，TopMost、不抢焦点）：提示“DesktopPilot 正在接管鼠标和键盘 · 按 Esc 立即停止 · 租约倒计时”；停止/到期/按 Esc 后自动关闭；`desktop.status.overlayActive` 可查；
 - 每次真实动作前检查租约与 Esc 停止标记；`desktop.stop` 也会立即释放回 `dry-run`；
 - 设计建议：优先后台/UIA 操作而非抢占物理鼠标；真实用户输入永远优先；如未来确需独占键盘（仅限特殊游戏/原始输入），必须单独二次授权、显示倒计时并自动释放；当前 MVP 不提供独占模式；
 - 不支持脚本执行/文件删除/命令行；只允许白名单动作；
