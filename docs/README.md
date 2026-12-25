@@ -5,9 +5,13 @@
 - [项目入口](../README.md)：安装、启动、MCP 客户端连接。
 - [架构与目录](architecture.md)：Server、Bridge、adapter 和工具层边界。
 - [配置与安全](configuration.md)：配置字段、访问控制、危险工具与资源限制。
-- [后端接入](integrations.md)：Unity/Godot Bridge、BlenderMCP、Unreal MCP、SimpleAIBrain 记忆系统与多实例。
+- [后端接入](integrations.md)：Unity/Godot Bridge、BlenderMCP、Unreal MCP、Houdini 22、FTEngine、UIForge、AssetVault、Houdini/SimpleInfer/DesktopPilot、AIGenAnimPrj 动作生成/自动绑定/视频动补工具指向、SimpleAIBrain 记忆系统与多实例。
 - [Agent 工作流](agent-workflows.md)：常用工作流、工具 annotations、跨桥冲突、错误 hint；同时通过 MCP resource `simplemcp://docs/agent-workflows` 暴露。
-- [帧级游玩架构](frame-pilot.md)：Unity 桥每帧快照、虚拟硬件输入、反应层/思考层分工；MCP resource `simplemcp://docs/frame-pilot`。
+- [帧级游玩架构](frame-pilot.md)：Unity 桥每帧快照、虚拟硬件输入、反应层/技能运行时；MCP resource `simplemcp://docs/frame-pilot`。
+- [Unity 双速操控](unity-fast-play.md)：本地 `game.skill` 高频执行 + 云端低频规划 + 本地 `fast` 模型。
+- [共享推理网关](inference-gateway.md)：SimpleInfer OpenAI 兼容 sidecar、profile 路由、预热与用量统计。
+- [DesktopPilot](desktop-pilot.md) / [Token 估算](desktop-pilot-token-estimate.md)：独立桌面插件、活动窗口裁剪、drive 授权/占用提示/Esc 停止与云端视觉 token 估算。
+- [AIGenAnimPrj](https://github.com/redcool/AIGenAnimPrj.git)：独立动作生成/自动绑定/视频动补工具仓库（非 hub 内置）。
 - [开发与验证](development.md)：构建、测试、E2E 前置条件与已知限制。
 - [Blender 模板工具](blender-mcp-template-tools.md)：工具参数和工作流；状态标记以源码和实际测试为准。
 - [Unreal 破碎流水线](unreal-fracture-pipeline.md)：UE 5.8.2 真破碎导出与跨引擎静态物理闭环实测记录。
@@ -26,4 +30,4 @@
 
 - [整理前 README](archive/README-before-reorganization.md)：仅供追溯，不作为操作指南。
 
-文档核对基线：2026-12-17。没有经过对应外部环境实测的内容，统一标为“未验证”或“历史记录”。
+文档核对基线：2026-12-25。没有经过对应外部环境实测的内容，统一标为“未验证”或“历史记录”。

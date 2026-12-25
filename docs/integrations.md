@@ -136,6 +136,21 @@ Blender Action/manifest 脚本已在本机 Blender 5.2.0 `--background --factory
 - **GameFeelings MCP**（免费托管层，仓库连接器 MIT、托管库/后端非开源）：`gamefeelings.*` 已配置为 `streamable-http` + 个人 token `Bearer gfk_…`（当前 `enabled:false`，等用户填 token）；适合真实游戏 UI/玩法片段参考，工具 `search_clips`/`get_clip`/`get_implementation_brief` 等。
 - **不接入付费 GamRef Pro**；也没有找到免费开源的“10 万+ 已上线游戏 UI 截图库”等价物；免费参考可额外使用 CC0 素材包（如 Kenney UI Pack）。
 - **音频/音乐（预留）**：YuE2 Studio 暂无官方 MCP，后续按 SoundGenPrj 的简化 CLI 信息再定协议；当前不猜测。扩展位：未来以标准 adapter（如 `mcpServers` 的 `toolsPrefix: "audio"` / `yue2`）接入，并在 `toolProfiles` 增加对应 profile；AssetVault 已内置 `audio`、`anim-library` 空槽位状态探测，目录为空时只返回 `reserved-empty`，无需改代码。
+## AIGenAnimPrj（动作生成/自动绑定/视频动补，独立工具仓库）
+
+- 仓库：<https://github.com/redcool/AIGenAnimPrj.git>（独立仓库，不属于本仓库内嵌代码，当前也**不是** hub 内置 MCP adapter）。
+- 作用：面向自动绑定、文本→动作生成、动作库接入和视频动补/动作生成测试：
+  - **UniMate 产线**：文本 prompt + 已绑定角色 → 可循环动作；无骨骼网格可先自动绑定（人形 Mixamo 22 骨、四足 18 骨），再体检/精简/采样/循环化/导出 Unity FBX；
+  - **动作库接入**：Mixamo 等现成 FBX 片段纳入同一动作索引；
+  - **Motion2MixamoRig 动补**：真人视频/照片 → Mixamo 骨架动画（含手指），输出 65 骨 Unity FBX；
+  - 产物统一索引在 `outputs/actions/`（模型权重、outputs、dataset 不入库）。
+- 快速测试入口：
+  - 仓库 `README.md`（UniMate 快速开始 A、动补快速开始 B）；
+  - `docs/快速上手.md`、`docs/动补操作手册.md`、`docs/动作能力清单.md`；
+  - 自动绑定/动补细节见其 `AGENTS.md`（§5、§11）与 `pipelines/`、`Motion2MixamoRig/`。
+- 运行前提：按该仓库 `config.example.env` 配置 UniMate/解释器路径，下载权重（约 2 GB，`models/` 不入库），Blender 5.2 等依赖；Windows 下 UniMate 脚本通过 WSL 调用，动补使用独立 venv。首次使用先按仓库 README 做环境自检，不要直接复制私有资产或权重进 hub 仓库。
+- 与 hub 的关系：用户可在独立环境中测试动作生成/自动绑定/动补；需要和游戏集成时，产物动作 FBX/GLB 经 Unity/游戏工程或 AssetVault/手动导入使用；后续如需暴露为 MCP 工具，再按标准 adapter 形式单独封装，不把整套模型/权重塞进 hub。
+
 ## SimpleAIBrain（记忆系统）
 
 位置：`../SimpleAIBrain`（与 hub 同级，非本仓库代码）。hub 经 `src/pluginHost.ts` 动态加载 `<aiBrain.path>/dist/index.js`，对外提供 `memory.*` 工具（save/search/context/submit_session/stats/whoami/edit）。

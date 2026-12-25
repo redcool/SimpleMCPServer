@@ -17,7 +17,8 @@
 11. AssetVault（内置模块，`assetvault.*`）：只有配置了本机 `assetRoots` 或 `FT_SHARED_ASSETS_ROOT` 才列出；8 个工具（stats/list_packs/search/get_bounds/list_ui_sprites/get_preview/audit_glb/reload_index）。所有返回路径均为相对路径；不要把私有资产或本地索引提交入仓；详见 [integrations.md](integrations.md)「AssetVault」。
 12. 音频/音乐：YuE2 Studio 暂无官方 MCP，等待 SoundGenPrj 简化 CLI 信息后再接入；当前不猜测协议，预留标准 adapter/profile 扩展位。
 13. Desktop Pilot（独立插件，默认关闭）：配置 `desktopPilot.enabled:true` + `path` 并重启 hub 后出现 `desktop.*` 工具；默认 `dry-run`，`drive` 需 `set_mode({mode:"drive",confirm:true})`；`task.run` 需本机 SimpleInfer 网关运行。Unity Bridge 仍负责游戏内控制。
-14. 共享本地推理（SimpleInfer）：独立 sidecar，默认 `http://127.0.0.1:11435`，profile `fast/vision/planner/embed`；Unity Bridge 用 `SimpleInferClient.cs` 薄客户端直连，不经过 hub 热路径；详见 `docs/inference-gateway.md`。
+14. 共享本地推理（SimpleInfer）：独立 sidecar，默认 `http://127.0.0.1:11435`，profile `fast/vision/vision-hq/planner/embed`；Unity Bridge 用 `SimpleInferClient.cs` 薄客户端直连，不经过 hub 热路径；详见 `docs/inference-gateway.md`。
+15. 动作生成/自动绑定/视频动补（AIGenAnimPrj，独立工具仓库）：<https://github.com/redcool/AIGenAnimPrj.git>；测试 UniMate 文本→动作、自动绑定与 Motion2MixamoRig 视频动补时按其 `README.md`、`docs/快速上手.md`、`docs/动补操作手册.md` 操作；它不是 hub 内置 adapter，权重/输出不入库。详见 `docs/integrations.md` 的 AIGenAnimPrj 节。
 
 ## 1. Unity / Godot 场景
 
